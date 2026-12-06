@@ -1,5 +1,6 @@
 # Builds the Dispatcharr plugin zip for a release of write-erase/VOD2MLIB and
-# attaches it to that release, as plugin-vod2mlib-v<version>.zip.
+# attaches it to that release as vod2mlib.zip. The name has no version, so
+# releases/latest/download/vod2mlib.zip always points at the newest one.
 name: Release zip
 
 on:
@@ -74,15 +75,15 @@ jobs:
           mkdir -p dist/vod2mlib
           cp "${files[@]}" dist/vod2mlib/
           cd dist
-          zip -X -r "plugin-vod2mlib-v${VERSION}.zip" vod2mlib
-          unzip -l "plugin-vod2mlib-v${VERSION}.zip"
-          sha256sum "plugin-vod2mlib-v${VERSION}.zip" | tee "plugin-vod2mlib-v${VERSION}.zip.sha256"
+          zip -X -r vod2mlib.zip vod2mlib
+          unzip -l vod2mlib.zip
+          sha256sum vod2mlib.zip | tee vod2mlib.zip.sha256
 
       - name: Attach to release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "$RELEASE_TAG" \
-            "dist/plugin-vod2mlib-v${VERSION}.zip" \
-            "dist/plugin-vod2mlib-v${VERSION}.zip.sha256" \
+            dist/vod2mlib.zip \
+            dist/vod2mlib.zip.sha256 \
             --repo "$GITHUB_REPOSITORY" --clobber
