@@ -1,6 +1,8 @@
 # Changelog
 
-## v1.19.0: cleaner names, a tidier library, and skipping what you already own
+## v1.0.0: cleaner names, a tidier library, and skipping what you already own
+
+First release of the write-erase fork, built on R3XCHRIS's v1.18.1. The version numbering restarts at 1.0.0 for this fork.
 
 Every new setting is off by default, so nothing changes until you turn it on. The one exception is a bug fix to bracket-tag handling, described last.
 
