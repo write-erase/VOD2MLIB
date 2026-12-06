@@ -115,7 +115,7 @@ The `Dispatcharr URL` in plugin settings is **baked into every `.strm` file** �
 
 ## Settings
 
-The Settings tab is grouped into five sections:
+The Settings tab is grouped into seven sections:
 
 | Section | Field | What it does |
 |---|---|---|
@@ -130,6 +130,11 @@ The Settings tab is grouped into five sections:
 |  | Dedupe Movies Across Categories | When nesting is ON and a movie is tagged with multiple categories upstream, write under the first category only (alphabetical) instead of duplicating. No effect when nesting is OFF. Off by default (preserves 4K-vs-HD variant-stream behaviour). ⚠ Doesn't remove existing duplicate folders — `[⚠ DANGER] Clean up` + re-generate to migrate. |
 |  | Append TMDB ID to folder names | Append a TMDB id tag to Movie *and* Series folder names when a TMDB ID is known — e.g. `Cool Hand Luke (1967) {tmdb-378}/`. Media servers honour this as a forced exact metadata match. Off by default. ⚠ Doesn't rename existing folders in place — writes new names alongside the old ones; `[⚠ DANGER] Clean up` + re-generate to migrate cleanly. |
 |  | TMDB Folder Tag Format | Which tag convention to write: **Plex / ChannelsDVR** `{tmdb-123}` (default) or **Jellyfin / Emby** `[tmdbid-123]`. Each server ignores the other's format — Jellyfin/Emby users should switch this. Only applies when the setting above is ON. |
+| **Naming** | Strip provider tags from titles | Remove inventory/source tags that lead a title (`-TOP - `, `4K-TOP - `, `-AMZ - `, `-D+ - `, `SHWT - `) from folder names, file names and NFO titles. Off by default. See [Naming](#naming). |
+|  | Extra title prefixes to strip | Your own tags, comma-separated. Plain entries are case-sensitive start-of-title prefixes; `re:` entries are regexes removed anywhere. |
+|  | Name folders from TMDB | Use TMDB's official title and year for folders, files and NFO titles when a TMDB ID is known. Needs a TMDB API key. Off by default. |
+|  | TMDB API key / TMDB title language | Your free TMDB v3 key or read-access token, and the language titles come back in (default `en-US`). |
+|  | Add tag to NFO titles / Tag position | Text such as `[VOD]` added before or after every movie and series title in the NFOs, plus a matching `<tag>`, so players can tell streamed titles from local ones. Folder names are unchanged. |
 |  | Don't pin .strm to a specific stream | Omit `?stream_id=` from `.strm` URLs so Dispatcharr can fail over across providers. Off by default; only useful with a Dispatcharr build that has VOD failover ([#1398](https://github.com/Dispatcharr/Dispatcharr/pull/1398)). |
 |  | Category Filter (include only) | Comma-separated **category-name** prefixes (e.g. `[EN],[FR]`, case-insensitive). Only generate content whose category starts with one of them — filters at query level so unwanted folders are never created. Applies to Movies *and* Series. Empty = all. ⚠ Matches the *category* name, not the title. |
 |  | Category Exclude (block list) | Comma-separated category-name prefixes to **skip** (e.g. `FOR ADULTS,XXX`). Applied after the include filter. Usually the right tool for "everything except adult content" — leave the filter empty and list what you don't want here. Content with no category is never excluded. |
@@ -141,9 +146,31 @@ The Settings tab is grouped into five sections:
 |  | Nest Series by Category | Wrap each series folder inside a subfolder named by its M3U category (off by default; series without a category go to `Unassigned/`) |
 |  | Dedupe Series Across Categories | When nesting is ON and a series is tagged with multiple categories upstream, write under the first category only (alphabetical) instead of duplicating. No effect when nesting is OFF. Off by default. ⚠ Doesn't remove existing duplicate folders — `[⚠ DANGER] Clean up` + re-generate to migrate. |
 |  | Nest Series by Detected Language | Wrap each series folder inside a subfolder named by its detected language, e.g. `Series/Spanish/`. No detection = `Unknown Language/`. Off by default. |
+| **Library maintenance** | Remove titles the provider dropped | After a run that saw the whole catalogue, delete files for titles and episodes no longer in it. Refuses to delete more than half a library at once. Off by default. See [Keeping the library in sync](#keeping-the-library-in-sync). |
+|  | External movie / series libraries | Paths of libraries you already own. Titles found there by TMDB or IMDb ID are skipped, and the plugin's earlier copies are removed from your VOD folder. The external paths are only ever read. |
 | **Auto-rescan schedule** | Schedule (cron) | Standard 5-field expression. Default `0 3 * * *` (daily 03:00) |
 |  | Schedule Timezone | IANA timezone the cron is interpreted in (e.g. `Europe/London`). Empty = UTC. Handles DST automatically. |
 |  | Scheduled Action | What the cron fires (full rescan recommended) |
+
+## Naming
+
+Folder names are what Plex and Channels DVR match artwork on, so provider junk in them means placeholder posters. Three tools, all off by default:
+
+- **Strip provider tags from titles** removes leading tags the plugin didn't strip before: `-TOP - `, `-D+ - `, `-AMZ - ` (a leading dash is never part of a title), digit-led tags such as `4K-TOP - `, and a short list of known source tags (`SHWT`, `AMZ`, `NF`, `DSNP`, `HMAX`, `ATVP`, `PCOK`, `HULU`, `TOP` and a few more) when followed by ` - ` or `|`. Real titles such as `TOP GUN`, `Top Gun - Maverick`, `X-Men` and `AC-130` are left alone.
+- **Extra title prefixes to strip** covers whatever your provider does that the built-in list doesn't. `VIP` strips `VIP - Title` and `VIP| Title` but not `VIPER` or `Vip Title`. `re:\s*\[MULTI\]$` removes a regex match anywhere in the title, episode names included.
+- **Name folders from TMDB** goes further: when a title has a TMDB ID, the folder, file and NFO title come from TMDB itself, so `SHWT - Langer (2025)` becomes `Langer (2025)` and is no longer confused with a golf special. Get a free key from [themoviedb.org](https://www.themoviedb.org/settings/api). Each ID is fetched once and cached in a hidden `.vod2mlib/` folder inside your Movies or Series root; media servers ignore dot-folders.
+
+All three rename folders, and the plugin never renames in place. Turn on **Remove titles the provider dropped** so the old folders are cleaned up on the next full run, or run `[⚠ DANGER] Clean up` and Generate.
+
+Existing NFO files are never overwritten by Generate, so title changes (including the `[VOD]` tag) don't reach them on their own. `[LIBRARY] Rewrite NFO files` runs a full rescan that rewrites every NFO whose content differs from what current settings produce. Hand edits to those NFOs are lost, which is why it's a separate, confirmed action.
+
+## Keeping the library in sync
+
+**Remove titles the provider dropped.** With this on, a run that walked the whole catalogue deletes the `.strm` and `.nfo` files of anything no longer in it: titles your provider removed, titles a filter now excludes, titles found in an external library, and folders left behind by a naming change. Episodes are pruned too, but only inside series that were processed cleanly in that run; a series whose episode list came back empty is left untouched. Folders with your own files in them (artwork, subtitles) are kept.
+
+It only runs when nothing was cut short: set both batch sizes to **All**, or schedule a Full rescan with batch sizes of All. If a run would delete more than half of a library it refuses and says so in the log, because a provider outage looks just like everything being removed.
+
+**External libraries.** Point `External movie libraries` and `External series libraries` at the media you already own (mounted into the Dispatcharr container, ideally read-only). The plugin indexes TMDB and IMDb IDs from their NFO files (`<uniqueid>`, `<tmdbid>`, `<imdbid>`, `<imdb_id>`) and from `{tmdb-123}`, `[tmdbid-123]` and `{imdb-tt123}` tags in folder and file names. Those titles are skipped on Generate, and anything the plugin generated for them before is removed from the VOD folder. Series are matched as a whole show. The index is rebuilt by `[LIBRARY] Scan external libraries` and at the start of every Full rescan, and saved in `.vod2mlib/` for Generate to reuse. A path that overlaps the plugin's own output folders is refused.
 
 ## Language detection
 

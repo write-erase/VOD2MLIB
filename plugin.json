@@ -1,6 +1,6 @@
 {
   "name": "VOD to Media Library",
-  "version": "1.18.1",
+  "version": "1.19.0",
   "description": "VOD → media library bridge. Generates .strm + NFO files from Dispatcharr's VOD catalogue, with optional cron-driven auto-rescan that picks up newly-added episodes. Optional language-based subdirectories and a language sync filter are also available.",
   "author": "R3XCHRIS",
   "license": "MIT",
@@ -153,6 +153,73 @@
       "help_text": "Which convention to use for the TMDB folder tag — media servers disagree, and each ignores the other's format. `Plex / ChannelsDVR` writes `Cool Hand Luke (1967) {tmdb-378}`; `Jellyfin / Emby` writes `Cool Hand Luke (1967) [tmdbid-378]`. Only has an effect when `Append TMDB ID to folder names` is ON. Defaults to Plex for backwards compatibility with libraries generated before v1.16.1 — if you use Jellyfin or Emby, switch this to `jellyfin` or the tag is silently ignored by your server. ⚠ MIGRATION: changing the format renames every folder, and the plugin does NOT rename in place — the new names are written ALONGSIDE the old ones. Run `[⚠ DANGER] Clean up Movies` / `Series` first, then re-generate."
     },
     {
+      "id": "_section_naming",
+      "label": "[NAMING]",
+      "type": "info",
+      "description": "How folder, file and NFO titles are written. Applies to Movies and Series."
+    },
+    {
+      "id": "strip_provider_tags",
+      "label": "Strip provider tags from titles",
+      "type": "boolean",
+      "default": false,
+      "help_text": "Remove provider inventory/source tags that lead a title, such as `-TOP - `, `4K-TOP - `, `-AMZ - `, `-D+ - ` and `SHWT - `, from folder names, file names and NFO titles. Language prefixes (`EN - `) and quality tokens were already stripped; these were not, and they stop Plex and Channels DVR matching artwork. ⚠ MIGRATION: affected titles get a new folder name, and the plugin does not rename in place. Turn on `Remove titles the provider dropped` (or run `[⚠ DANGER] Clean up` once) so the old folders go away."
+    },
+    {
+      "id": "title_strip_prefixes",
+      "label": "Extra title prefixes to strip",
+      "type": "string",
+      "default": "",
+      "placeholder": "-XYZ - , VIP| , re:\\s*\\[MULTI\\]$",
+      "help_text": "Your own provider tags to remove, comma-separated. A plain entry is removed from the START of a title and is case-sensitive, so `TOP` will not touch `Top Gun`; any spaces, dashes or pipes after it go too. Start an entry with `re:` to give a regular expression that is removed wherever it matches, including mid-title in episode names, e.g. `re:\\s*\\[MULTI\\]$`. Works with or without `Strip provider tags from titles`. Same migration note as that setting."
+    },
+    {
+      "id": "name_from_tmdb",
+      "label": "Name folders from TMDB",
+      "type": "boolean",
+      "default": false,
+      "help_text": "When a title has a TMDB ID, name its folder, files and NFO title from TMDB's official title and year instead of the provider's name. This fixes titles no amount of tag stripping can, like `Langer (2025)` being matched to the wrong show. Needs `TMDB API key` below. Each ID is looked up once and cached in a hidden `.vod2mlib` folder in your Movies/Series root; titles without a TMDB ID, or that TMDB doesn't know, keep the provider name. ⚠ MIGRATION: renames affected folders. Turn on `Remove titles the provider dropped` so the old ones go away."
+    },
+    {
+      "id": "tmdb_api_key",
+      "label": "TMDB API key",
+      "type": "string",
+      "default": "",
+      "help_text": "Your free TMDB API key (v3 key) or API Read Access Token, from themoviedb.org → Settings → API. Only used by `Name folders from TMDB`."
+    },
+    {
+      "id": "tmdb_language",
+      "label": "TMDB title language",
+      "type": "string",
+      "default": "en-US",
+      "help_text": "Which language TMDB titles are returned in, e.g. `en-US`, `es-ES`, `de-DE`. Only used by `Name folders from TMDB`."
+    },
+    {
+      "id": "title_tag",
+      "label": "Add tag to NFO titles",
+      "type": "string",
+      "default": "",
+      "placeholder": "[VOD]",
+      "help_text": "Text added to every movie and series title in the NFO files, e.g. `[VOD]`, so your player shows which titles are streamed rather than local. The same text, without brackets, is also written as an NFO `<tag>`, which Kodi, Jellyfin and Emby can filter on. Folder names are not changed, so metadata matching is unaffected. Existing NFO files are not rewritten; run `[LIBRARY] Rewrite NFO files` once after changing this."
+    },
+    {
+      "id": "title_tag_position",
+      "label": "Tag position",
+      "type": "select",
+      "default": "suffix",
+      "options": [
+        {
+          "value": "suffix",
+          "label": "After the title — The Matrix [VOD]"
+        },
+        {
+          "value": "prefix",
+          "label": "Before the title — [VOD] The Matrix"
+        }
+      ],
+      "help_text": "Where `Add tag to NFO titles` puts the tag."
+    },
+    {
       "id": "omit_stream_id",
       "label": "Don't pin .strm files to a specific provider stream",
       "type": "boolean",
@@ -276,6 +343,35 @@
       "help_text": "Wrap each series' folder inside a subfolder named by its detected language, e.g. `Series/Spanish/Show Name (2015)/`. Series with no detected language go into `Unknown Language/`. Combines with Nest Series by Category if both are ON. Off by default."
     },
     {
+      "id": "_section_maintenance",
+      "label": "[LIBRARY MAINTENANCE]",
+      "type": "info",
+      "description": "Keep the generated library in step with your provider and your other libraries."
+    },
+    {
+      "id": "prune_removed",
+      "label": "Remove titles the provider dropped",
+      "type": "boolean",
+      "default": false,
+      "help_text": "After a run that walked the whole catalogue, delete the .strm and .nfo files of movies, series and episodes that are no longer in it: removed by your provider, now excluded by a filter, owned by an external library, or left behind under an old folder name after a naming setting changed. Folders left empty are removed; folders holding your own files are kept. Only runs when nothing was cut short by a batch limit, so set Batch Size to All or use the scheduled Full rescan with batch sizes of All. As a safety net it refuses to delete more than half a library in one go (a provider outage looks the same as everything being removed); the log says so, and `[⚠ DANGER] Clean up` is the tool for that case. OFF by default."
+    },
+    {
+      "id": "external_movie_libraries",
+      "label": "External movie libraries (skip these titles)",
+      "type": "string",
+      "default": "",
+      "placeholder": "/media/movies, /media/4k-movies",
+      "help_text": "Paths inside the Dispatcharr container of movie libraries you already own, comma-separated (mount them read-only). Movies found there by TMDB ID, or IMDb ID as a fallback, are not generated, and files the plugin made for them earlier are deleted from YOUR VOD folder only. IDs are read from NFO files (`<uniqueid>`, `<tmdbid>`, `<imdbid>`, `<imdb_id>`) and from `{tmdb-123}` / `[tmdbid-123]` / `{imdb-tt123}` tags in folder and file names. Nothing in these paths is ever written or deleted. The index is rebuilt by `[LIBRARY] Scan external libraries` and at the start of every Full rescan; Generate uses the last saved index."
+    },
+    {
+      "id": "external_series_libraries",
+      "label": "External series libraries (skip these titles)",
+      "type": "string",
+      "default": "",
+      "placeholder": "/media/tv",
+      "help_text": "As above, for TV. IDs come from each show's `tvshow.nfo` and from tags in folder names. A matching series is skipped whole: no episodes are generated, and its existing VOD folder is removed."
+    },
+    {
       "id": "_section_schedule",
       "label": "[AUTO-RESCAN SCHEDULE]",
       "type": "info",
@@ -359,6 +455,27 @@
         "title": "Run full rescan now?",
         "message": "Full rescan walks every Movie and every Series, re-fetching episode lists from the M3U source and writing any missing files. On large catalogues this can take many minutes. The cron schedule already runs this action nightly — only click here for an immediate refresh."
       }
+    },
+    {
+      "id": "rewrite_nfos",
+      "label": "[LIBRARY] Rewrite NFO files",
+      "description": "Full rescan that also rewrites existing .nfo files with current settings.",
+      "button_label": "Rewrite NFOs",
+      "button_variant": "outline",
+      "button_color": "orange",
+      "confirm": {
+        "required": true,
+        "title": "Rewrite every NFO file?",
+        "message": "Runs a full rescan and rewrites each .nfo the plugin manages whose content differs from what current settings produce: title cleanup, TMDB names, title tag, language. Hand edits to those .nfo files are lost. .strm files are refreshed as in a normal rescan."
+      }
+    },
+    {
+      "id": "scan_external_libraries",
+      "label": "[LIBRARY] Scan external libraries",
+      "description": "Index TMDB/IMDb IDs in your external libraries so Generate skips them. Read-only.",
+      "button_label": "Scan",
+      "button_variant": "outline",
+      "button_color": "blue"
     },
     {
       "id": "schedule_status",
