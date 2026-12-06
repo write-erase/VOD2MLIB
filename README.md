@@ -1,8 +1,7 @@
-<p align="center">
-  <img src="logo.png" alt="VOD to Media Library" width="160">
-</p>
-
-<h1 align="center">VOD to Media Library</h1>
+<h1 align="center">
+  <img src=".github/readme-logo.png" alt="" width="160"><br>
+  VOD to Media Library
+</h1>
 
 <p align="center">
   A Dispatcharr plugin that turns your VOD catalogue into <code>.strm</code> files and NFO metadata<br>
