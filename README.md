@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="logo.png" alt="" width="160"><br>
+  <img src=".github/readme-logo.png" alt="" width="160"><br>
   VOD to Media Library
 </h1>
 
