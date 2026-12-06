@@ -7,19 +7,20 @@
 <p align="center">A Dispatcharr plugin that turns your VOD catalogue into a folder of <code>.strm</code> files (with optional NFO metadata) that media servers — Jellyfin, Emby, Kodi, ChannelsDVR — can index and play.</p>
 
 <p align="center">
-  <i>v1.18.0 — slug <code>vod2mlib</code></i>
+  <i>v1.19.0 — slug <code>vod2mlib</code></i>
 </p>
 
 > **Note on scheduled rescans.** The cron task routes via Dispatcharr's `dvr` Celery worker as a workaround for an upstream plugin-task-registration issue affecting the default prefork worker pool ([Dispatcharr#1244](https://github.com/Dispatcharr/Dispatcharr/issues/1244)). The routing is transparent — no user action required for new installs. If you originally set up your schedule on **v1.14.1 or earlier**, click `[SCHEDULE] Apply / Update` once after upgrading so the stored task picks up the new routing.
 
 > **Plex users:** Plex does *not* play `.strm` files. Jellyfin and ChannelsDVR do. See [Plex compatibility](#plex-compatibility) below.
 
-> **This fork.** Adds detected-title-language features beyond stock v1.18.0 — an NFO `<language>` tag, a filename/folder disambiguation suffix, a language sync filter, and nest-by-language folders. Version number is intentionally left at `1.18.0` to match the base it's patched from; see [Language detection](#language-detection) for what's different.
+> **This fork.** Builds on R3XCHRIS's v1.18.1 with title cleanup and optional TMDB naming ([Naming](#naming)), an NFO title tag, removal of titles the provider dropped and an external-library skip-list ([Keeping the library in sync](#keeping-the-library-in-sync)), and the title-language features ([Language detection](#language-detection)). Every new setting is off by default. The official catalogue and upstream releases install upstream's version, without these changes. See [CHANGELOG.md](CHANGELOG.md) for details.
 
 ## Credits
 
 - **Original author:** [shedunraid](https://github.com/shedunraid) — created v0.x–v1.3 ([upstream repo](https://github.com/shedunraid/VOD2MLIB)).
 - **Fork maintainer:** [R3XCHRIS](https://github.com/R3XCHRIS) — v1.4+ adds scheduling and bug fixes. Listed in the [official Dispatcharr Plugins catalogue](https://github.com/Dispatcharr/Plugins/tree/main/plugins/vod2mlib) since v1.14.3. Upstream has been dormant since early 2026; this fork continues maintenance.
+- **This fork:** [write-erase](https://github.com/write-erase/VOD2MLIB) — v1.19.0 changes listed in [CHANGELOG.md](CHANGELOG.md).
 - MIT License.
 
 ---
@@ -115,42 +116,56 @@ The `Dispatcharr URL` in plugin settings is **baked into every `.strm` file** �
 
 ## Settings
 
-The Settings tab is grouped into seven sections:
+The Settings tab is grouped into seven sections, listed here in the order they appear:
 
 | Section | Field | What it does |
 |---|---|---|
-| **Paths & hosts** | Root Folder for Movies / Series | Paths inside the container (defaults `/VODS/Movies`, `/VODS/Series`) |
-|  | Dispatcharr URL | Externally-reachable URL of Dispatcharr (NOT `localhost`). Baked into every `.strm`. |
-| **Movies** | Batch Size | How many movies to process per click |
-|  | Generate Movie NFO Files | Toggle Kodi/Jellyfin metadata generation |
-|  | Omit `<title>` from NFO files | Leave the title out of movie/tvshow NFOs so Jellyfin/Emby take it from TMDB instead. Useful when your provider prefixes titles (`4K-A+`, `EN-TOP`, `AMZ`) — Jellyfin treats an NFO `<title>` as authoritative and won't override it. Off by default. |
-|  | Write detected language to NFO `<language>` tag | Write the title's detected language into the movie/tvshow NFO. Sets Jellyfin's TMDB-metadata-language preference, not the audio language. Off by default. See [Language detection](#language-detection). |
-|  | Suffix filenames with detected language | Disambiguate same-titled different-language releases with a `- [Language]` filename/folder suffix. Off by default. See [Language detection](#language-detection). |
-|  | Nest Movies by Category | Wrap each movie folder inside a subfolder named by its M3U category (off by default; movies without a category go to `Unassigned/`) |
-|  | Dedupe Movies Across Categories | When nesting is ON and a movie is tagged with multiple categories upstream, write under the first category only (alphabetical) instead of duplicating. No effect when nesting is OFF. Off by default (preserves 4K-vs-HD variant-stream behaviour). ⚠ Doesn't remove existing duplicate folders — `[⚠ DANGER] Clean up` + re-generate to migrate. |
-|  | Append TMDB ID to folder names | Append a TMDB id tag to Movie *and* Series folder names when a TMDB ID is known — e.g. `Cool Hand Luke (1967) {tmdb-378}/`. Media servers honour this as a forced exact metadata match. Off by default. ⚠ Doesn't rename existing folders in place — writes new names alongside the old ones; `[⚠ DANGER] Clean up` + re-generate to migrate cleanly. |
-|  | TMDB Folder Tag Format | Which tag convention to write: **Plex / ChannelsDVR** `{tmdb-123}` (default) or **Jellyfin / Emby** `[tmdbid-123]`. Each server ignores the other's format — Jellyfin/Emby users should switch this. Only applies when the setting above is ON. |
-| **Naming** | Strip provider tags from titles | Remove inventory/source tags that lead a title (`-TOP - `, `4K-TOP - `, `-AMZ - `, `-D+ - `, `SHWT - `) from folder names, file names and NFO titles. Off by default. See [Naming](#naming). |
-|  | Extra title prefixes to strip | Your own tags, comma-separated. Plain entries are case-sensitive start-of-title prefixes; `re:` entries are regexes removed anywhere. |
-|  | Name folders from TMDB | Use TMDB's official title and year for folders, files and NFO titles when a TMDB ID is known. Needs a TMDB API key. Off by default. |
-|  | TMDB API key / TMDB title language | Your free TMDB v3 key or read-access token, and the language titles come back in (default `en-US`). |
-|  | Add tag to NFO titles / Tag position | Text such as `[VOD]` added before or after every movie and series title in the NFOs, plus a matching `<tag>`, so players can tell streamed titles from local ones. Folder names are unchanged. |
-|  | Don't pin .strm to a specific stream | Omit `?stream_id=` from `.strm` URLs so Dispatcharr can fail over across providers. Off by default; only useful with a Dispatcharr build that has VOD failover ([#1398](https://github.com/Dispatcharr/Dispatcharr/pull/1398)). |
-|  | Category Filter (include only) | Comma-separated **category-name** prefixes (e.g. `[EN],[FR]`, case-insensitive). Only generate content whose category starts with one of them — filters at query level so unwanted folders are never created. Applies to Movies *and* Series. Empty = all. ⚠ Matches the *category* name, not the title. |
-|  | Category Exclude (block list) | Comma-separated category-name prefixes to **skip** (e.g. `FOR ADULTS,XXX`). Applied after the include filter. Usually the right tool for "everything except adult content" — leave the filter empty and list what you don't want here. Content with no category is never excluded. |
-| **Language** | Language Sync Filter (include only) | Comma-separated ISO codes (e.g. `es,en`) — only generate content whose *detected title language* matches. Different axis from Category Filter. Empty = all. See [Language detection](#language-detection). |
-|  | Nest Movies by Detected Language | Wrap each movie folder inside a subfolder named by its detected language, e.g. `Movies/Spanish/`. No detection = `Unknown Language/`. Off by default. |
-| **Series** | Batch Size (Series) | How many series to process per click |
-|  | Generate Series NFO Files | Toggle `tvshow.nfo` and per-episode `.nfo` |
-|  | Refresh Existing Series | Re-evaluate already-processed series for new episodes AND rewrite existing episode `.strm` URLs (cron-friendly). Preserves `tvshow.nfo` and episode `.nfo` edits. |
-|  | Nest Series by Category | Wrap each series folder inside a subfolder named by its M3U category (off by default; series without a category go to `Unassigned/`) |
-|  | Dedupe Series Across Categories | When nesting is ON and a series is tagged with multiple categories upstream, write under the first category only (alphabetical) instead of duplicating. No effect when nesting is OFF. Off by default. ⚠ Doesn't remove existing duplicate folders — `[⚠ DANGER] Clean up` + re-generate to migrate. |
-|  | Nest Series by Detected Language | Wrap each series folder inside a subfolder named by its detected language, e.g. `Series/Spanish/`. No detection = `Unknown Language/`. Off by default. |
+| **Paths & hosts** | Root Folder for Movies / Series | Paths inside the container (defaults `/VODS/Movies`, `/VODS/Series`). |
+|  | Dispatcharr URL | Externally-reachable URL of Dispatcharr (not `localhost`). Baked into every `.strm`. |
+| **Movies** | Batch Size | How many movies to process per click. |
+|  | Generate Movie NFO Files | Write Kodi/Jellyfin metadata files for movies. |
+|  | Omit `<title>` from NFO files | Leave the title out of movie and tvshow NFOs so Jellyfin/Emby take it from TMDB. Off by default. |
+|  | Write detected language to NFO `<language>` tag | Applies to movies and series. Sets Jellyfin's TMDB-metadata language, not the audio language. Off by default. See [Language detection](#language-detection). |
+|  | Suffix filenames with detected language | Applies to movies and series. Adds `- [Language]` so same-titled releases in different languages don't collide. Off by default. |
+|  | Nest Movies by Category | Put each movie folder inside a subfolder named after its M3U category (`Unassigned/` when it has none). Off by default. |
+|  | Dedupe Movies Across Categories | With nesting on, write a movie tagged with several categories under the first one only (alphabetical). Off by default. ⚠ Doesn't remove existing duplicates. |
+|  | Append TMDB ID to folder names | Add a TMDB tag to movie and series folder names when the ID is known, e.g. `Cool Hand Luke (1967) {tmdb-378}/`, so media servers match exactly. Off by default. ⚠ Renames folders. |
+|  | TMDB Folder Tag Format | **Plex / ChannelsDVR** `{tmdb-123}` (default) or **Jellyfin / Emby** `[tmdbid-123]`. Each server ignores the other's format. |
+|  | Don't pin .strm files to a specific provider stream | Leave `?stream_id=` out of `.strm` URLs so Dispatcharr can fail over across providers. Only useful with a Dispatcharr build that has VOD failover ([#1398](https://github.com/Dispatcharr/Dispatcharr/pull/1398)). Off by default. |
+|  | Category Filter (include only) | Applies to movies and series. Comma-separated **category-name** prefixes (e.g. `[EN],[FR]`, case-insensitive); only matching categories are generated. Empty = all. ⚠ Matches the category, not the title. |
+|  | Category Exclude (block list) | Applies to movies and series. Category-name prefixes to skip (e.g. `FOR ADULTS,XXX`), applied after the filter. Content with no category is never excluded. |
+| **Naming** | Strip provider tags from titles | Remove tags like `-TOP - `, `4K-TOP - `, `-AMZ - `, `-D+ - ` and `SHWT - ` from folder, file and NFO titles. Off by default. See [Naming](#naming). |
+|  | Extra title prefixes to strip | Your own tags, comma-separated. Plain entries are case-sensitive start-of-title prefixes; `re:` entries are regular expressions removed anywhere. |
+|  | Name folders from TMDB | Use TMDB's title and year for folders, files and NFO titles when a TMDB ID is known. Off by default. |
+|  | TMDB API key / TMDB title language | Your free TMDB key or read-access token, and the language titles come back in (default `en-US`). |
+|  | Add tag to NFO titles / Tag position | Text such as `[VOD]` before or after every movie and series title in the NFOs, plus a matching `<tag>`. Folder names don't change. |
+| **Language** | Language Sync Filter (include only) | Comma-separated ISO codes (e.g. `es,en`); only titles whose detected language matches are generated. Empty = all. |
+|  | Nest Movies by Detected Language | Put each movie folder inside a language subfolder, e.g. `Movies/Spanish/` (`Unknown Language/` when none is detected). Off by default. |
+| **Series** | Batch Size (Series) | How many series to process per click. |
+|  | Generate Series NFO Files | Write `tvshow.nfo` and per-episode `.nfo` files. |
+|  | Refresh Existing Series | Re-check already-generated series for new episodes and rewrite existing episode URLs. NFO edits are kept. Turn on for scheduled rescans. |
+|  | Nest Series by Category | Put each series folder inside a subfolder named after its M3U category. Off by default. |
+|  | Dedupe Series Across Categories | With nesting on, write a series tagged with several categories under the first one only. Off by default. ⚠ Doesn't remove existing duplicates. |
+|  | Nest Series by Detected Language | Put each series folder inside a language subfolder, e.g. `Series/Spanish/`. Off by default. |
 | **Library maintenance** | Remove titles the provider dropped | After a run that saw the whole catalogue, delete files for titles and episodes no longer in it. Refuses to delete more than half a library at once. Off by default. See [Keeping the library in sync](#keeping-the-library-in-sync). |
-|  | External movie / series libraries | Paths of libraries you already own. Titles found there by TMDB or IMDb ID are skipped, and the plugin's earlier copies are removed from your VOD folder. The external paths are only ever read. |
-| **Auto-rescan schedule** | Schedule (cron) | Standard 5-field expression. Default `0 3 * * *` (daily 03:00) |
-|  | Schedule Timezone | IANA timezone the cron is interpreted in (e.g. `Europe/London`). Empty = UTC. Handles DST automatically. |
-|  | Scheduled Action | What the cron fires (full rescan recommended) |
+|  | External movie / series libraries | Paths of libraries you already own. Titles found there by TMDB or IMDb ID are skipped, and the plugin's earlier copies are removed from your VOD folder. The external paths are only read. |
+| **Auto-rescan schedule** | Auto-Rescan Schedule (cron) | Standard 5-field expression. Default `0 3 * * *` (daily at 03:00). |
+|  | Schedule Timezone | IANA timezone for the cron (e.g. `Europe/London`). Empty = UTC. Handles daylight saving. |
+|  | Scheduled Action | What the cron runs (Full rescan recommended). |
+
+Every migration warning (⚠) means the same thing: the plugin never renames or removes existing folders in place. Turn on **Remove titles the provider dropped**, or run `[⚠ DANGER] Clean up` and Generate again.
+
+## Actions
+
+| Action | What it does |
+|---|---|
+| `[LIBRARY] Catalogue snapshot` | Counts movies and series, and lists category names for the filters. Read-only. |
+| `[GENERATE] Movies` / `Series` | Writes files for the next batch. Existing files are skipped. |
+| `[GENERATE] Full rescan` | Movies and series, refreshing every existing `.strm` URL. What the schedule runs. |
+| `[LIBRARY] Rewrite NFO files` | A full rescan that also rewrites NFOs that differ from current settings. Asks first: hand edits are lost. |
+| `[LIBRARY] Scan external libraries` | Rebuilds the external-library index. Read-only. |
+| `[SCHEDULE] Show status` / `Test fire now` / `Apply / Update` / `Unschedule` | Manage the cron task. |
+| `[⚠ DANGER] Clean up Movies` / `Series` | Deletes every `.strm` and `.nfo` the plugin wrote. Your own files are kept. |
 
 ## Naming
 
@@ -160,7 +175,7 @@ Folder names are what Plex and Channels DVR match artwork on, so provider junk i
 - **Extra title prefixes to strip** covers whatever your provider does that the built-in list doesn't. `VIP` strips `VIP - Title` and `VIP| Title` but not `VIPER` or `Vip Title`. `re:\s*\[MULTI\]$` removes a regex match anywhere in the title, episode names included.
 - **Name folders from TMDB** goes further: when a title has a TMDB ID, the folder, file and NFO title come from TMDB itself, so `SHWT - Langer (2025)` becomes `Langer (2025)` and is no longer confused with a golf special. Get a free key from [themoviedb.org](https://www.themoviedb.org/settings/api). Each ID is fetched once and cached in a hidden `.vod2mlib/` folder inside your Movies or Series root; media servers ignore dot-folders.
 
-All three rename folders, and the plugin never renames in place. Turn on **Remove titles the provider dropped** so the old folders are cleaned up on the next full run, or run `[⚠ DANGER] Clean up` and Generate.
+All three rename folders, and the plugin never renames in place. Turn on **Remove titles the provider dropped** so the old folders are cleaned up on the next full run, or run `[⚠ DANGER] Clean up` and Generate. The same applies to leading bracket tags (`[4K] `, `(ES) `), which v1.19.0 now strips from folder names too.
 
 Existing NFO files are never overwritten by Generate, so title changes (including the `[VOD]` tag) don't reach them on their own. `[LIBRARY] Rewrite NFO files` runs a full rescan that rewrites every NFO whose content differs from what current settings produce. Hand edits to those NFOs are lost, which is why it's a separate, confirmed action.
 
@@ -174,7 +189,7 @@ It only runs when nothing was cut short: set both batch sizes to **All**, or sch
 
 ## Language detection
 
-Four settings (two under **Movies**, two under the dedicated **Language** section — plus one more under **Series**) all share one detector: it looks for a language prefix on the **title** (`EN - Title`, `(ES) Title`, `▪NL▪ Title`, etc.) — never the M3U category. If your provider tags language via category instead, use `Category Filter`/`Category Exclude` rather than these.
+Five settings share one detector: two under **Movies** (the NFO tag and the filename suffix, which apply to series too), two under **Language** and one under **Series**. It looks for a language prefix on the **title** (`EN - Title`, `(ES) Title`, `▪NL▪ Title`), never the M3U category. If your provider marks language in the category instead, use `Category Filter` / `Category Exclude`.
 
 - **Write detected language to NFO `<language>` tag** — sets Jellyfin's TMDB-metadata-language preference for that item. Does *not* set the recognised audio language (that only comes from probing the real stream).
 - **Suffix filenames with detected language** — appends `- [Language]` (movies) or `[Language]` (series folder) so two different-language releases of the same title don't collide on one path and silently drop one of them.
@@ -204,7 +219,7 @@ If your provider's shorthand differs, `_LANGUAGE_CODE_MAP` / `_NON_LANGUAGE_TOKE
 
 **Auto-rescan.**
 1. Turn ON **Refresh Existing Series**.
-2. Set **Scheduled Action** to **Full rescan**.
+2. Set **Scheduled Action** to **Full rescan**. If you use **Remove titles the provider dropped**, set both batch sizes to **All** too, or the removal is skipped.
 3. Click `[SCHEDULE] Apply / Update`.
 4. Verify with `[SCHEDULE] Show status` — last run / total runs populate after the first cron tick.
 5. Optional: click `[SCHEDULE] Test fire now` to immediately replay the scheduled action without waiting for the next cron tick.
@@ -273,13 +288,18 @@ In Jellyfin: Dashboard → Libraries → (your VOD library) → Manage Library, 
 
 ## Development
 
-Pure-helper unit tests live in `tests/`. From the repo root:
+From the repo root:
 
 ```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install pytest pyflakes
 python3 -m pytest tests/ -v
+python3 -m pyflakes plugin.py tests/
 ```
 
-The tests don't need Django or a running Dispatcharr — they exercise `_clean_title`, `_strip_trailing_year`, `_sanitize_filename`, `_parse_cron`, `_extract_genres`, `_mask_url`, and the path-building helpers in isolation. 45 tests, ~50ms.
+The tests don't need Django or a running Dispatcharr. `tests/test_helpers.py` covers the helpers in isolation; `tests/test_upstream_issues.py` also runs Generate end to end against a stand-in for Dispatcharr's VOD models and a temporary folder. 307 tests, about 2 seconds.
+
+CI (`.github/workflows/ci.yml`) runs pyflakes, a check that `plugin.json` and `plugin.py` list the same version, settings and actions, and the tests on every pull request, on Python 3.9 and 3.13.
 
 The bundled logo is reproducible — replace `tools/source_logo.png` and run `python3 tools/build_logo.py` to regenerate `logo.png` at 512×512 with NEAREST resampling (preserves pixel-art crispness).
 
@@ -289,6 +309,8 @@ The bundled logo is reproducible — replace `tools/source_logo.png` and run `py
 - `plugin.json` is the manifest the [Dispatcharr/Plugins catalogue](https://github.com/Dispatcharr/Plugins) reads. Dispatcharr's runtime reads action metadata from the Python class — the JSON is for the catalogue and pre-enable preview.
 - Schedule registration uses `django-celery-beat`'s `PeriodicTask` + `CrontabSchedule`. The cron-fired task is a module-level `@shared_task` named `vod2mlib.scheduled_rescan` that constructs a fresh `Plugin()` and dispatches.
 - Settings are snapshotted into the PeriodicTask's `kwargs` at Apply-time so the cron runs with deterministic config. Re-click Apply to refresh.
+- Settings and actions are declared twice, in `Plugin.fields` / `Plugin.actions` and in `plugin.json`. Keep both in the same order; CI fails when they differ.
+- State the plugin keeps between runs (the TMDB name cache and the external-library index) lives in a hidden `.vod2mlib/` folder in the Movies or Series root. Media servers skip dot-folders, and Clean up leaves it alone.
 
 ## Changelog
 
