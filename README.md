@@ -301,6 +301,8 @@ The tests don't need Django or a running Dispatcharr. `tests/test_helpers.py` co
 
 CI (`.github/workflows/ci.yml`) runs pyflakes, a check that `plugin.json` and `plugin.py` list the same version, settings and actions, and the tests on every pull request, on Python 3.9 and 3.13.
 
+**Releases.** Bump the version in `plugin.py` and `plugin.json`, merge, then publish a GitHub release tagged `v<version>` on `main`. `.github/workflows/release.yml` checks the tag matches the plugin version, runs the tests, and attaches `plugin-vod2mlib-v<version>.zip` (plus its SHA-256) to the release. To attach the zip to a release that already exists, run the workflow from the Actions tab with that tag.
+
 The bundled logo is reproducible — replace `tools/source_logo.png` and run `python3 tools/build_logo.py` to regenerate `logo.png` at 512×512 with NEAREST resampling (preserves pixel-art crispness).
 
 ## Architecture (for contributors)
