@@ -1,6 +1,6 @@
 {
   "name": "VOD to Media Library",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "VOD → media library bridge. Generates .strm + NFO files from Dispatcharr's VOD catalogue, with optional cron-driven auto-rescan that picks up newly-added episodes. Optional language-based subdirectories and a language sync filter are also available.",
   "author": "R3XCHRIS",
   "license": "MIT",

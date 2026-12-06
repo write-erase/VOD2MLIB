@@ -84,8 +84,8 @@ services:
 
 Download [`vod2mlib.zip`](https://github.com/write-erase/VOD2MLIB/releases/latest/download/vod2mlib.zip) from the [latest release](https://github.com/write-erase/VOD2MLIB/releases/latest). In Dispatcharr, go to **Plugins → Import**, upload the zip, then enable the plugin.
 
-> [!WARNING]
-> Dispatcharr's **Check for Updates** compares against the official catalogue, which has upstream's v1.18.1. Accepting that "update" replaces this fork with upstream's version. To update this fork, import the new `vod2mlib.zip` instead.
+> [!NOTE]
+> This fork is numbered from 2.0.0, above upstream's 1.x in the official catalogue, so Dispatcharr's **Check for Updates** won't offer upstream's version over it. To update this fork, import the new `vod2mlib.zip`.
 
 The scheduled rescan needs `django-celery-beat`, which Dispatcharr already includes.
 
@@ -497,6 +497,6 @@ The tests need no Django or Dispatcharr. `tests/test_helpers.py` covers the help
 - **[shedunraid](https://github.com/shedunraid)** wrote the original plugin, v0.x to v1.3 ([repo](https://github.com/shedunraid/VOD2MLIB)).
 - **[R3XCHRIS](https://github.com/R3XCHRIS)** maintained it from v1.4, adding scheduling and many fixes, and listed it in the [official Dispatcharr catalogue](https://github.com/Dispatcharr/Plugins/tree/main/plugins/vod2mlib).
 - **[northernpowerhouse](https://github.com/northernpowerhouse)** contributed language detection.
-- **[write-erase](https://github.com/write-erase/VOD2MLIB)** maintains this fork, starting at v1.0.0.
+- **[write-erase](https://github.com/write-erase/VOD2MLIB)** maintains this fork, numbered from v2.0.0.
 
 MIT License. Full history in the [changelog](CHANGELOG.md).

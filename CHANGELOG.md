@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.0.0: renumbered to stay ahead of upstream
+
+The same plugin as v1.0.0, renumbered. Dispatcharr's update check compares the installed version with the official catalogue, which has upstream's v1.18.1, so it could treat this fork's 1.0.0 as older and offer upstream's version as an "update". Numbering from 2.0.0 keeps the fork ahead of upstream's 1.x releases.
+
+Also since v1.0.0:
+
+- **Release zip is built automatically.** Publishing a release runs a workflow that checks the tag matches the plugin version, runs the tests and attaches `vod2mlib.zip` with its SHA-256. The name has no version, so `releases/latest/download/vod2mlib.zip` always gets the newest release.
+- **README reorganised**: quick start, install with this fork's zip, settings grouped as in the Settings tab, feature guides and collapsible troubleshooting.
+
 ## v1.0.0: cleaner names, a tidier library, and skipping what you already own
 
 First release of the write-erase fork, built on R3XCHRIS's v1.18.1. The version numbering restarts at 1.0.0 for this fork.
