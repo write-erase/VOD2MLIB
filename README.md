@@ -7,7 +7,7 @@
 <p align="center">A Dispatcharr plugin that turns your VOD catalogue into a folder of <code>.strm</code> files (with optional NFO metadata) that media servers — Jellyfin, Emby, Kodi, ChannelsDVR — can index and play.</p>
 
 <p align="center">
-  <i>v1.19.0 — slug <code>vod2mlib</code></i>
+  <i>v1.0.0 (fork of v1.18.1) — slug <code>vod2mlib</code></i>
 </p>
 
 > **Note on scheduled rescans.** The cron task routes via Dispatcharr's `dvr` Celery worker as a workaround for an upstream plugin-task-registration issue affecting the default prefork worker pool ([Dispatcharr#1244](https://github.com/Dispatcharr/Dispatcharr/issues/1244)). The routing is transparent — no user action required for new installs. If you originally set up your schedule on **v1.14.1 or earlier**, click `[SCHEDULE] Apply / Update` once after upgrading so the stored task picks up the new routing.
@@ -20,7 +20,7 @@
 
 - **Original author:** [shedunraid](https://github.com/shedunraid) — created v0.x–v1.3 ([upstream repo](https://github.com/shedunraid/VOD2MLIB)).
 - **Fork maintainer:** [R3XCHRIS](https://github.com/R3XCHRIS) — v1.4+ adds scheduling and bug fixes. Listed in the [official Dispatcharr Plugins catalogue](https://github.com/Dispatcharr/Plugins/tree/main/plugins/vod2mlib) since v1.14.3. Upstream has been dormant since early 2026; this fork continues maintenance.
-- **This fork:** [write-erase](https://github.com/write-erase/VOD2MLIB) — v1.19.0 changes listed in [CHANGELOG.md](CHANGELOG.md).
+- **This fork:** [write-erase](https://github.com/write-erase/VOD2MLIB) — fork releases start at v1.0.0; changes listed in [CHANGELOG.md](CHANGELOG.md).
 - MIT License.
 
 ---
@@ -175,7 +175,7 @@ Folder names are what Plex and Channels DVR match artwork on, so provider junk i
 - **Extra title prefixes to strip** covers whatever your provider does that the built-in list doesn't. `VIP` strips `VIP - Title` and `VIP| Title` but not `VIPER` or `Vip Title`. `re:\s*\[MULTI\]$` removes a regex match anywhere in the title, episode names included.
 - **Name folders from TMDB** goes further: when a title has a TMDB ID, the folder, file and NFO title come from TMDB itself, so `SHWT - Langer (2025)` becomes `Langer (2025)` and is no longer confused with a golf special. Get a free key from [themoviedb.org](https://www.themoviedb.org/settings/api). Each ID is fetched once and cached in a hidden `.vod2mlib/` folder inside your Movies or Series root; media servers ignore dot-folders.
 
-All three rename folders, and the plugin never renames in place. Turn on **Remove titles the provider dropped** so the old folders are cleaned up on the next full run, or run `[⚠ DANGER] Clean up` and Generate. The same applies to leading bracket tags (`[4K] `, `(ES) `), which v1.19.0 now strips from folder names too.
+All three rename folders, and the plugin never renames in place. Turn on **Remove titles the provider dropped** so the old folders are cleaned up on the next full run, or run `[⚠ DANGER] Clean up` and Generate. The same applies to leading bracket tags (`[4K] `, `(ES) `), which v1.0.0 of this fork now strips from folder names too.
 
 Existing NFO files are never overwritten by Generate, so title changes (including the `[VOD]` tag) don't reach them on their own. `[LIBRARY] Rewrite NFO files` runs a full rescan that rewrites every NFO whose content differs from what current settings produce. Hand edits to those NFOs are lost, which is why it's a separate, confirmed action.
 
