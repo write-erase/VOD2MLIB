@@ -3,8 +3,6 @@
 .AppleDouble
 .LSOverride
 
-# Claude Code
-.claude/
 
 # Python
 __pycache__/
