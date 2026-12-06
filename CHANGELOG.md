@@ -1,5 +1,29 @@
 # Changelog
 
+## v1.19.0: cleaner names, a tidier library, and skipping what you already own
+
+Every new setting is off by default, so nothing changes until you turn it on. The one exception is a bug fix to bracket-tag handling, described last.
+
+- **Provider tags are stripped from titles** ([#21](https://github.com/R3XCHRIS/VOD2MLIB/issues/21), thanks **techjmw**). New `Strip provider tags from titles` setting removes leading tags such as `-TOP - `, `4K-TOP - `, `-AMZ - `, `-D+ - ` and `SHWT - ` from folder names, file names and NFO titles; these were breaking artwork matching in Channels DVR and Plex. `Extra title prefixes to strip` takes your own list, with `re:` entries for regular expressions that also reach into episode names.
+
+- **Folders can be named from TMDB** (#21). With `Name folders from TMDB` and a free TMDB API key, a title with a TMDB ID gets TMDB's own title and year for its folder, files and NFO. That fixes cases no stripping can, like `Langer (2025)` being matched to a golf special. Each ID is looked up once and cached in a hidden `.vod2mlib/` folder in the output root; a bad key or a TMDB outage falls back to the provider name.
+
+- **Tag your VOD titles** ([#19](https://github.com/R3XCHRIS/VOD2MLIB/issues/19), thanks **bmillham**). `Add tag to NFO titles` puts text such as `[VOD]` before or after every movie and series title in the NFO files, and writes it as an NFO `<tag>` too, so Kodi and friends can show or filter what is streamed. Folder names don't change.
+
+- **New `[LIBRARY] Rewrite NFO files` action.** Generate never overwrites an existing NFO, which meant title fixes (v1.18.0's included) never reached an existing library. This action runs a full rescan and rewrites each NFO that differs from what the current settings produce. It asks first, because hand edits to those files are lost.
+
+- **Titles the provider dropped can be removed** ([#16](https://github.com/R3XCHRIS/VOD2MLIB/issues/16), thanks **helio58** and **majandres**). With `Remove titles the provider dropped` on, a run that saw the whole catalogue deletes the files of movies, series and episodes that are no longer in it, including old folders left behind by a naming change or a new filter. It never runs after a batch-limited run, never touches episodes of a series whose episode list came back empty, keeps folders with your own files in them, and refuses outright to delete more than half a library at once.
+
+- **Skip titles you already have** ([#13](https://github.com/R3XCHRIS/VOD2MLIB/issues/13), thanks **mwongj**). `External movie libraries` and `External series libraries` take the paths of your existing media. The plugin indexes TMDB and IMDb IDs from their NFOs and from `{tmdb-…}` / `[tmdbid-…]` / `{imdb-…}` folder tags, skips those titles, and removes what it generated for them earlier, from its own folder only. Rebuilt by `[LIBRARY] Scan external libraries` and at the start of every Full rescan.
+
+- **Language features from PR #15** ([#14](https://github.com/R3XCHRIS/VOD2MLIB/issues/14), by **northernpowerhouse**). Merged: `<language>` in NFOs, a language filename suffix, a language sync filter and nest-by-language. See [Language detection](README.md#language-detection).
+
+- **Fix: numbers in brackets are a title, not a tag.** Leading bracket tags (`[4K] `, `(ES) `) are now stripped from folder names as well as NFO titles, which PR #15 introduced. The stripper also took `(500) ` off `(500) Days of Summer`. A bracketed tag now has to contain a letter. ⚠ Because folder names now drop leading bracket tags, a title like `[4K] Dune` gets a new folder (`Dune (2021)`). Turn on `Remove titles the provider dropped` to clean up the old one.
+
+- Issue [#18](https://github.com/R3XCHRIS/VOD2MLIB/issues/18) was fixed in v1.18.1.
+
+60 new unit tests (307 total, was 247), including end-to-end runs of Generate against a stand-in Dispatcharr database.
+
 ## v1.18.1: rescans no longer hammer your provider
 
 Fixes [#18](https://github.com/R3XCHRIS/VOD2MLIB/issues/18) (thanks **Freyguy1975**). Upgrade if you run the scheduled rescan.

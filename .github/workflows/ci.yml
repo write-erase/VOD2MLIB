@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Ubuntu 26.04 (ubuntu-latest) has no Python 3.9 builds; 24.04 still does.
+          - python: '3.9'
+            os: ubuntu-24.04
+          - python: '3.13'
+            os: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install test tools
+        run: python -m pip install pytest pyflakes
+
+      - name: Lint
+        run: python -m pyflakes plugin.py tests/
+
+      - name: Check manifest
+        run: |
+          python - <<'PY'
+          import json, sys
+          sys.path.insert(0, ".")
+          from plugin import Plugin
+          manifest = json.load(open("plugin.json", encoding="utf-8"))
+          problems = []
+          if manifest.get("version") != Plugin.version:
+              problems.append(f"version: plugin.json {manifest.get('version')} vs plugin.py {Plugin.version}")
+          for key in ("fields", "actions"):
+              in_json = [x["id"] for x in manifest.get(key, [])]
+              in_py = [x["id"] for x in getattr(Plugin, key)]
+              if in_json != in_py:
+                  problems.append(f"{key} differ: only in plugin.json {sorted(set(in_json) - set(in_py))}, "
+                                  f"only in plugin.py {sorted(set(in_py) - set(in_json))}, or order differs")
+          if problems:
+              sys.exit("plugin.json and plugin.py are out of step:\n  " + "\n  ".join(problems))
+          print(f"plugin.json OK: v{Plugin.version}, {len(Plugin.fields)} settings, {len(Plugin.actions)} actions")
+          PY
+
+      - name: Tests
+        run: python -m pytest tests/ -q
