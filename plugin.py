@@ -1,7 +1,7 @@
 """
 VOD to Media Library — Dispatcharr VOD .strm Generator Plugin
 (slug: vod2mlib)
-v1.0.0 (write-erase fork, based on upstream v1.18.1) — provider-tag stripping and TMDB naming (#21), NFO title tag
+v2.0.0 (write-erase fork, based on upstream v1.18.1) — provider-tag stripping and TMDB naming (#21), NFO title tag
           (#19), removal of dropped titles (#16), external-library
           skip-list (#13), language features from PR #15 (#14).
 
@@ -151,7 +151,7 @@ class Plugin:
     """Generate .strm files for VOD movies from Dispatcharr."""
     
     name = "VOD to Media Library"
-    version = "1.0.0"
+    version = "2.0.0"
     help_url = "https://github.com/R3XCHRIS/VOD2MLIB#readme"
     description = (
         "Convert Dispatcharr VODs into media-server-friendly .strm files, with "
