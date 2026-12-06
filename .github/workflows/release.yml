@@ -1,0 +1,89 @@
+# Builds the Dispatcharr plugin zip for a release of write-erase/VOD2MLIB and
+# attaches it to that release as vod2mlib.zip. The name has no version, so
+# releases/latest/download/vod2mlib.zip always points at the newest one.
+name: Release zip
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build and attach the zip for (e.g. v1.0.0)
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+concurrency:
+  group: release-zip-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  zip:
+    if: github.repository == 'write-erase/VOD2MLIB'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Validate release tag
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo '::error::Expected a release tag such as v1.0.0.'
+            exit 1
+          fi
+          echo "VERSION=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
+
+      - name: Checkout release tag
+        uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+
+      - name: Check the version matches the tag
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          sys.path.insert(0, ".")
+          from plugin import Plugin
+          want = os.environ["VERSION"]
+          got = {"plugin.json": json.load(open("plugin.json", encoding="utf-8"))["version"],
+                 "plugin.py": Plugin.version}
+          bad = {k: v for k, v in got.items() if v != want}
+          if bad:
+              sys.exit(f"Tag v{want} doesn't match the plugin version: {bad}. "
+                       "Bump the version in plugin.py and plugin.json, then retag.")
+          print(f"Version {want} matches plugin.py and plugin.json")
+          PY
+
+      - name: Run tests
+        run: |
+          python3 -m pip install --quiet pytest
+          python3 -m pytest tests/ -q
+
+      - name: Build zip
+        run: |
+          # Same layout as upstream releases: one vod2mlib/ folder, runtime files only.
+          files=(LICENSE requirements.txt CHANGELOG.md __init__.py plugin.json README.md logo.png plugin.py)
+          mkdir -p dist/vod2mlib
+          cp "${files[@]}" dist/vod2mlib/
+          cd dist
+          zip -X -r vod2mlib.zip vod2mlib
+          unzip -l vod2mlib.zip
+          sha256sum vod2mlib.zip | tee vod2mlib.zip.sha256
+
+      - name: Attach to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$RELEASE_TAG" \
+            dist/vod2mlib.zip \
+            dist/vod2mlib.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" --clobber
