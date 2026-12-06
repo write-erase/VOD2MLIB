@@ -9,8 +9,6 @@ import sys
 # Make the repo root importable so `import plugin` resolves to plugin.py.
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-import logging
-
 import pytest
 
 from plugin import Plugin
