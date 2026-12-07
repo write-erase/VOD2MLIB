@@ -1,406 +1,516 @@
 {
+  "manifest_version": 1,
   "name": "VOD to Media Library",
-  "version": "2.0.0",
-  "description": "VOD → media library bridge. Generates .strm + NFO files from Dispatcharr's VOD catalogue, with optional cron-driven auto-rescan that picks up newly-added episodes. Optional language-based subdirectories and a language sync filter are also available.",
-  "author": "R3XCHRIS",
+  "version": "2.1.0",
+  "description": "Turns your Dispatcharr VOD catalogue into .strm files and NFO metadata for Channels DVR, Emby, Jellyfin and Kodi, with a nightly rescan to keep it current.",
+  "author": "write-erase",
   "license": "MIT",
-  "min_dispatcharr_version": "v0.24.0",
-  "repo_url": "https://github.com/R3XCHRIS/VOD2MLIB",
-  "help_url": "https://github.com/R3XCHRIS/VOD2MLIB#readme",
-  "discord_thread": "https://discord.com/channels/1340492560220684331/1503076618078261374",
+  "min_dispatcharr_version": "v0.34.0",
+  "repo_url": "https://github.com/write-erase/VOD2MLIB",
+  "help_url": "https://github.com/write-erase/VOD2MLIB#readme",
+  "capabilities": [
+    "background_tasks",
+    "filesystem_write",
+    "outbound_network"
+  ],
   "fields": [
     {
-      "id": "_about",
-      "label": "About",
-      "type": "info",
-      "description": "Workflow:\n  1. Configure paths below.\n  2. Actions → Scan → see catalogue totals.\n  3. Actions → Generate Movies / Generate Series (start with Batch Size 10).\n  4. (Optional) Turn ON Refresh Existing Series, set cron, click Apply Schedule for nightly auto-rescan.\n\nDocs: https://github.com/R3XCHRIS/VOD2MLIB"
-    },
-    {
-      "id": "_section_paths",
-      "label": "[PATHS & HOSTS]",
-      "type": "info",
-      "description": "Where to write .strm files and how media servers reach Dispatcharr."
-    },
-    {
-      "id": "root_folder",
-      "label": "Root Folder for Movies",
-      "type": "string",
-      "default": "/VODS/Movies",
-      "help_text": "Path inside the Dispatcharr container where movie folders will be created. Map a host folder to /VODS in your container."
-    },
-    {
-      "id": "series_root_folder",
-      "label": "Root Folder for Series",
-      "type": "string",
-      "default": "/VODS/Series",
-      "help_text": "Path inside the Dispatcharr container where series folders will be created."
+      "id": "sec_setup",
+      "label": "Setup",
+      "type": "section"
     },
     {
       "id": "dispatcharr_url",
-      "label": "Dispatcharr URL (REQUIRED)",
+      "label": "Dispatcharr URL",
       "type": "string",
       "default": "",
       "placeholder": "http://192.168.1.10:9191",
-      "help_text": "Required. The externally-reachable URL of your Dispatcharr instance — this gets baked into every .strm file, so it must resolve from wherever your media server runs. localhost works ONLY if the media server is on the same host with shared network namespace; otherwise use a routable LAN IP/hostname. Don't forget to click Save."
+      "help_text": "Written into every .strm file. Use an address your media server can reach, not localhost.",
+      "section": "sec_setup"
     },
     {
-      "id": "_section_movies",
-      "label": "[MOVIES]",
-      "type": "info",
-      "description": "Settings for the Generate Movies action."
+      "id": "root_folder",
+      "label": "Movies folder",
+      "type": "string",
+      "default": "/VODS/Movies",
+      "help_text": "Where movie folders are written, as a path inside the Dispatcharr container.",
+      "section": "sec_setup"
+    },
+    {
+      "id": "series_root_folder",
+      "label": "Series folder",
+      "type": "string",
+      "default": "/VODS/Series",
+      "help_text": "Where series folders are written, as a path inside the Dispatcharr container.",
+      "section": "sec_setup"
+    },
+    {
+      "id": "sec_movies",
+      "label": "Movies",
+      "type": "section"
     },
     {
       "id": "batch_size",
-      "label": "Batch Size (Movies)",
+      "label": "Movies per run",
       "type": "select",
       "default": "250",
       "options": [
         {
           "value": "10",
-          "label": "10 movies"
+          "label": "10"
         },
         {
           "value": "100",
-          "label": "100 movies"
+          "label": "100"
         },
         {
           "value": "200",
-          "label": "200 movies"
-        },
-        {
-          "value": "250",
-          "label": "250 movies"
+          "label": "200"
         },
         {
           "value": "500",
-          "label": "500 movies"
+          "label": "500"
         },
         {
           "value": "1000",
-          "label": "1000 movies"
+          "label": "1,000"
         },
         {
           "value": "all",
-          "label": "All movies"
+          "label": "All"
         }
       ],
-      "help_text": "Number of movies to process in this run. Start small (10) to verify, then scale up."
+      "help_text": "How many new movies Generate movies writes each time. Already-written movies are skipped.",
+      "section": "sec_movies"
     },
     {
       "id": "generate_nfo",
-      "label": "Generate Movie NFO Files",
+      "label": "Write movie NFO files",
       "type": "boolean",
       "default": true,
-      "help_text": "Create .nfo metadata files alongside each movie .strm."
-    },
-    {
-      "id": "nfo_omit_title",
-      "label": "Omit <title> from NFO files",
-      "type": "boolean",
-      "default": false,
-      "help_text": "Leave the `<title>` element OUT of generated movie and tvshow NFO files. Jellyfin (and Emby) treat a `<title>` in the NFO as authoritative and will NOT override it from TMDB — so if your provider prefixes titles with tags like `4K-A+`, `EN-TOP` or `AMZ`, that junk becomes the displayed name. With this ON the plugin still writes the NFO (IDs, plot, genres, rating, poster) but omits the title, letting your media server take the clean title from TMDB via the `<tmdbid>` we already emit. OFF by default (unchanged behaviour). Note v1.18.0 also cleans provider junk out of the title, so try that first — this is the belt-and-braces option. Episode NFOs always keep their title (media servers match episodes by season/episode number)."
-    },
-    {
-      "id": "nfo_write_language",
-      "label": "Write detected language to NFO <language> tag",
-      "type": "boolean",
-      "default": false,
-      "help_text": "When your provider prefixes titles with a language code (`ES - `, `FR| `, `▪NL▪ `, etc.), write that code into a `<language>` element in the movie/tvshow NFO instead of only stripping it for display. IMPORTANT — read before enabling: Jellyfin parses NFO `<language>` into `PreferredMetadataLanguage`, which controls which language it fetches TMDB metadata (title/plot) in for that item. It does NOT set the item's recognised audio/original language, does NOT add a language badge, and has no effect on audio-track selection — those come from probing the actual media stream, which a `.strm` proxy doesn't expose to the NFO. So this is genuinely useful for getting Spanish-dubbed releases their Spanish TMDB text, but it will not make Jellyfin 'know' the release's spoken language. Ambiguous tokens that aren't a single real language (`MULTI`, `VO`, `VOSTFR`, `DUAL`...) are skipped — no tag is written rather than guessing wrong. OFF by default (unchanged behaviour)."
-    },
-    {
-      "id": "language_filename_suffix",
-      "label": "Suffix filenames with detected language",
-      "type": "boolean",
-      "default": false,
-      "help_text": "When a language prefix is detected on a title (same detection as 'Write detected language to NFO'), append it to the generated filename using Jellyfin's own 'Multiple Versions' bracket convention, e.g. `Amélie (2001) - [Spanish].strm` (movies) or `Show Name (2015) [Spanish]/` (series folder — Jellyfin has no per-file version-grouping for whole shows, so each language becomes its own folder/library entry instead). FIXES A REAL BUG: today, two different-language releases of the same title (e.g. `(ES) Amélie` and `(EN) Amélie`) clean down to the IDENTICAL folder+filename once the language prefix is stripped — the plugin's own 'already exists, skip' check then means only whichever language is scanned first ever gets written; the other is silently dropped, forever, on every run. This setting fixes that by making the two languages resolve to different paths. IMPORTANT — this does NOT reduce how often Jellyfin probes your streams or help with provider rate-limiting: Jellyfin unconditionally ffprobes a `.strm` target's URL whenever playback info is requested for that item (opening its detail page or pressing play), regardless of filename or library metadata settings (including 'local metadata only') — that override can't be turned off. The good news: this is NOT triggered by browsing the library grid or by routine scheduled library scans, only by actually opening/playing a title, so exposure scales with usage, not catalogue size. Either way, this setting doesn't change it. ⚠ MIGRATION: turning this ON only affects newly-detected-language titles going forward — it does not rename or remove already-written unsuffixed files, so previously-collided titles will only start showing their second language from this run onward; the survivor from the old collision keeps its old unsuffixed name alongside the new suffixed one. OFF by default (unchanged behaviour)."
+      "help_text": "Title, year, genres, plot, rating, IDs and poster, for your media server to read.",
+      "section": "sec_movies"
     },
     {
       "id": "nest_movies_by_category",
-      "label": "Nest Movies by Category",
+      "label": "Group movies by category",
       "type": "boolean",
       "default": false,
-      "help_text": "Wrap each movie's folder inside a subfolder named by its M3U category. Useful when your provider organises movies by genre. Movies without a category go into a folder named 'Unassigned'. Same content with different categories (e.g. 4K vs HD) gets separate folders intentionally — turn ON Dedupe Movies Across Categories below to suppress this for genre-overlap cases."
+      "help_text": "Put each movie in a subfolder named after its provider category.",
+      "section": "sec_movies"
     },
     {
       "id": "dedupe_movies_across_categories",
-      "label": "Dedupe Movies Across Categories",
+      "label": "One copy per movie",
       "type": "boolean",
       "default": false,
-      "help_text": "When `Nest Movies by Category` is ON and a movie is tagged with multiple categories upstream (e.g. 'Action' AND 'Sci-Fi'), write the `.strm` under the first category only (alphabetical by category name) instead of duplicating across all of them. No effect when `Nest Movies by Category` is OFF — multi-category movies already resolve to the same folder in that case. Use this when you want one folder per movie regardless of provider tagging. ⚠ MIGRATION: changing this on an already-generated library does NOT remove the old duplicate folders — it just stops creating new ones. To clean up existing duplicates, run `[⚠ DANGER] Clean up Movies` once, then re-generate."
-    },
-    {
-      "id": "append_tmdb_id_to_folder",
-      "label": "Append TMDB ID to folder names",
-      "type": "boolean",
-      "default": false,
-      "help_text": "Append a TMDB id tag to every Movies and Series folder name when a TMDB ID is known — e.g. `Cool Hand Luke (1967) {tmdb-378}/`. Media servers honour this as a forced exact match, which is the safest defence against name collisions and bad metadata scrapes. Pick the convention your server expects with `TMDB Folder Tag Format` below. ⚠ MIGRATION: the plugin does NOT rename existing folders in place — turning this on (or off) for an already-generated library writes the new folder names ALONGSIDE the old ones, creating duplicates. To switch cleanly, run `[⚠ DANGER] Clean up Movies` / `Series` first, then re-generate; or accept the duplicates until the old folders age out."
-    },
-    {
-      "id": "tmdb_tag_format",
-      "label": "TMDB Folder Tag Format",
-      "type": "select",
-      "default": "plex",
-      "options": [
-        {
-          "value": "plex",
-          "label": "Plex / ChannelsDVR — {tmdb-123}"
-        },
-        {
-          "value": "jellyfin",
-          "label": "Jellyfin / Emby — [tmdbid-123]"
-        }
-      ],
-      "help_text": "Which convention to use for the TMDB folder tag — media servers disagree, and each ignores the other's format. `Plex / ChannelsDVR` writes `Cool Hand Luke (1967) {tmdb-378}`; `Jellyfin / Emby` writes `Cool Hand Luke (1967) [tmdbid-378]`. Only has an effect when `Append TMDB ID to folder names` is ON. Defaults to Plex for backwards compatibility with libraries generated before v1.16.1 — if you use Jellyfin or Emby, switch this to `jellyfin` or the tag is silently ignored by your server. ⚠ MIGRATION: changing the format renames every folder, and the plugin does NOT rename in place — the new names are written ALONGSIDE the old ones. Run `[⚠ DANGER] Clean up Movies` / `Series` first, then re-generate."
-    },
-    {
-      "id": "omit_stream_id",
-      "label": "Don't pin .strm files to a specific provider stream",
-      "type": "boolean",
-      "default": false,
-      "help_text": "When ON, .strm URLs omit ?stream_id=, so Dispatcharr's VOD proxy resolves and fails over across every account carrying the title instead of being locked to the one relation this plugin happened to pick. Requires a patched Dispatcharr with VOD failover support (PR #1398). When OFF (default), the .strm is pinned to this plugin's selected relation, matching original behavior."
-    },
-    {
-      "id": "category_filter",
-      "label": "Category Filter (include only)",
-      "type": "string",
-      "default": "",
-      "help_text": "Only generate content whose M3U CATEGORY name STARTS WITH one of these comma-separated prefixes — e.g. `[EN],[FR]` or `EN`. Case-insensitive. Leave empty to generate all (active) content. Ideal for large multi-language catalogues where you only want one or two languages: it filters at the database-query level, so unwanted folders are never created (no generate-then-clean-up waste). Applies to BOTH Movies and Series. When a filter is set, content with no category — or a category that doesn't match — is skipped. ⚠ This matches the CATEGORY name, NOT the movie/series title — many providers put a language tag in the title (`|EN| The Matrix`) while the category is something else entirely (`FOR ADULTS`). Run `[LIBRARY] Catalogue snapshot` to print your real category names and see exactly which ones your filter matches."
-    },
-    {
-      "id": "category_exclude",
-      "label": "Category Exclude (block list)",
-      "type": "string",
-      "default": "",
-      "help_text": "Skip content whose M3U CATEGORY name starts with any of these comma-separated prefixes — e.g. `FOR ADULTS,XXX`. Case-insensitive. Applied AFTER the include filter, so you can use both together. This is usually what you want for 'everything EXCEPT adult content': leave `Category Filter` empty and put the unwanted categories here, rather than trying to list every category you do want. Content with no category is never excluded. Run `[LIBRARY] Catalogue snapshot` to see your exact category names. ⚠ Already-generated folders are not removed when you add an exclude — run `[⚠ DANGER] Clean up` once, then re-generate."
-    },
-    {
-      "id": "_section_naming",
-      "label": "[NAMING]",
-      "type": "info",
-      "description": "How folder, file and NFO titles are written. Applies to Movies and Series."
-    },
-    {
-      "id": "strip_provider_tags",
-      "label": "Strip provider tags from titles",
-      "type": "boolean",
-      "default": false,
-      "help_text": "Remove provider inventory/source tags that lead a title, such as `-TOP - `, `4K-TOP - `, `-AMZ - `, `-D+ - ` and `SHWT - `, from folder names, file names and NFO titles. Language prefixes (`EN - `) and quality tokens were already stripped; these were not, and they stop Plex and Channels DVR matching artwork. ⚠ MIGRATION: affected titles get a new folder name, and the plugin does not rename in place. Turn on `Remove titles the provider dropped` (or run `[⚠ DANGER] Clean up` once) so the old folders go away."
-    },
-    {
-      "id": "title_strip_prefixes",
-      "label": "Extra title prefixes to strip",
-      "type": "string",
-      "default": "",
-      "placeholder": "-XYZ - , VIP| , re:\\s*\\[MULTI\\]$",
-      "help_text": "Your own provider tags to remove, comma-separated. A plain entry is removed from the START of a title and is case-sensitive, so `TOP` will not touch `Top Gun`; any spaces, dashes or pipes after it go too. Start an entry with `re:` to give a regular expression that is removed wherever it matches, including mid-title in episode names, e.g. `re:\\s*\\[MULTI\\]$`. Works with or without `Strip provider tags from titles`. Same migration note as that setting."
-    },
-    {
-      "id": "name_from_tmdb",
-      "label": "Name folders from TMDB",
-      "type": "boolean",
-      "default": false,
-      "help_text": "When a title has a TMDB ID, name its folder, files and NFO title from TMDB's official title and year instead of the provider's name. This fixes titles no amount of tag stripping can, like `Langer (2025)` being matched to the wrong show. Needs `TMDB API key` below. Each ID is looked up once and cached in a hidden `.vod2mlib` folder in your Movies/Series root; titles without a TMDB ID, or that TMDB doesn't know, keep the provider name. ⚠ MIGRATION: renames affected folders. Turn on `Remove titles the provider dropped` so the old ones go away."
-    },
-    {
-      "id": "tmdb_api_key",
-      "label": "TMDB API key",
-      "type": "string",
-      "default": "",
-      "help_text": "Your free TMDB API key (v3 key) or API Read Access Token, from themoviedb.org → Settings → API. Only used by `Name folders from TMDB`."
-    },
-    {
-      "id": "tmdb_language",
-      "label": "TMDB title language",
-      "type": "string",
-      "default": "en-US",
-      "help_text": "Which language TMDB titles are returned in, e.g. `en-US`, `es-ES`, `de-DE`. Only used by `Name folders from TMDB`."
-    },
-    {
-      "id": "title_tag",
-      "label": "Add tag to NFO titles",
-      "type": "string",
-      "default": "",
-      "placeholder": "[VOD]",
-      "help_text": "Text added to every movie and series title in the NFO files, e.g. `[VOD]`, so your player shows which titles are streamed rather than local. The same text, without brackets, is also written as an NFO `<tag>`, which Kodi, Jellyfin and Emby can filter on. Folder names are not changed, so metadata matching is unaffected. Existing NFO files are not rewritten; run `[LIBRARY] Rewrite NFO files` once after changing this."
-    },
-    {
-      "id": "title_tag_position",
-      "label": "Tag position",
-      "type": "select",
-      "default": "suffix",
-      "options": [
-        {
-          "value": "suffix",
-          "label": "After the title — The Matrix [VOD]"
-        },
-        {
-          "value": "prefix",
-          "label": "Before the title — [VOD] The Matrix"
-        }
-      ],
-      "help_text": "Where `Add tag to NFO titles` puts the tag."
-    },
-    {
-      "id": "_section_language",
-      "label": "[LANGUAGE]",
-      "type": "info",
-      "description": "Filter and organise by the language detected in the TITLE, not the M3U category (see Category Filter/Exclude above for that). Applies to both Movies and Series. See README for details."
-    },
-    {
-      "id": "language_filter",
-      "label": "Language Sync Filter (include only)",
-      "type": "string",
-      "default": "",
-      "help_text": "Only generate content whose detected title language matches one of these comma-separated ISO codes — e.g. `es,en`. Case-insensitive. Leave empty to sync all languages. Titles with no detected language are excluded once this is set. See README for details."
+      "help_text": "When grouping by category, put a movie that's in several categories in the first one only.",
+      "section": "sec_movies"
     },
     {
       "id": "nest_movies_by_language",
-      "label": "Nest Movies by Detected Language",
+      "label": "Group movies by language",
       "type": "boolean",
       "default": false,
-      "help_text": "Wrap each movie's folder inside a subfolder named by its detected language, e.g. `Movies/Spanish/Amélie (2001)/`. Movies with no detected language go into `Unknown Language/`. Combines with Nest Movies by Category if both are ON. Off by default."
+      "help_text": "Put each movie in a subfolder for the language in its title, such as Spanish.",
+      "section": "sec_movies"
     },
     {
-      "id": "_section_series",
-      "label": "[SERIES]",
-      "type": "info",
-      "description": "Settings for the Generate Series action."
+      "id": "min_movie_year",
+      "label": "Skip movies older than",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 2100,
+      "step": 1,
+      "help_text": "A year, such as 2000. 0 keeps every year. Movies with no year are kept.",
+      "section": "sec_movies"
+    },
+    {
+      "id": "sec_series",
+      "label": "Series",
+      "type": "section"
     },
     {
       "id": "series_batch_size",
-      "label": "Batch Size (Series)",
+      "label": "Series per run",
       "type": "select",
       "default": "10",
       "options": [
         {
-          "value": "1",
-          "label": "1 series (testing)"
-        },
-        {
-          "value": "5",
-          "label": "5 series"
-        },
-        {
           "value": "10",
-          "label": "10 series"
-        },
-        {
-          "value": "25",
-          "label": "25 series"
+          "label": "10"
         },
         {
           "value": "50",
-          "label": "50 series"
+          "label": "50"
         },
         {
           "value": "100",
-          "label": "100 series"
+          "label": "100"
         },
         {
-          "value": "250",
-          "label": "250 series"
+          "value": "200",
+          "label": "200"
+        },
+        {
+          "value": "500",
+          "label": "500"
         },
         {
           "value": "all",
-          "label": "All series (may time out — use the schedule)"
+          "label": "All"
         }
       ],
-      "help_text": "Number of series to process per click (episodes are auto-fetched for each, so series are much slower than movies). ⚠ This button runs synchronously and your reverse proxy will usually cut it off after ~60s with a 504 — the run keeps going server-side, but you lose the result. For a big catalogue don't use 'All' here: set the cron to 'Full rescan' and click [SCHEDULE] Apply / Update. Scheduled runs execute on the Celery worker with no HTTP timeout."
+      "help_text": "How many series Generate series processes each time. Series are slower than movies.",
+      "section": "sec_series"
     },
     {
       "id": "generate_series_nfo",
-      "label": "Generate Series NFO Files",
+      "label": "Write series NFO files",
       "type": "boolean",
       "default": true,
-      "help_text": "Create tvshow.nfo and per-episode .nfo metadata files."
+      "help_text": "A tvshow.nfo per series and an NFO per episode.",
+      "section": "sec_series"
     },
     {
       "id": "refresh_existing",
-      "label": "Refresh Existing Series (rescan-friendly)",
+      "label": "Check existing series for new episodes",
       "type": "boolean",
       "default": false,
-      "help_text": "Re-evaluate series that already have folders, picking up new episodes added upstream AND rewriting existing episode .strm files so they pick up the current Dispatcharr URL. .nfo files (including tvshow.nfo) are only written when missing, so your edits are preserved. Off = fast manual iteration (skip done series); On = scan everything for new content and refresh existing URLs. Turn ON before clicking Apply Schedule for cron rescans of target 'generate_series'. Note: 'rescan_all' forces this ON regardless."
+      "help_text": "Turn on for the nightly rescan, so series you already have get new episodes.",
+      "section": "sec_series"
     },
     {
       "id": "nest_series_by_category",
-      "label": "Nest Series by Category",
+      "label": "Group series by category",
       "type": "boolean",
       "default": false,
-      "help_text": "Wrap each series' folder inside a subfolder named by its M3U category. Useful when your provider organises series by genre. Series without a category go into a folder named 'Unassigned'. Same content with different categories gets separate folders intentionally — turn ON Dedupe Series Across Categories below to suppress this for genre-overlap cases."
+      "help_text": "Put each series in a subfolder named after its provider category.",
+      "section": "sec_series"
     },
     {
       "id": "dedupe_series_across_categories",
-      "label": "Dedupe Series Across Categories",
+      "label": "One copy per series",
       "type": "boolean",
       "default": false,
-      "help_text": "When `Nest Series by Category` is ON and a series is tagged with multiple categories upstream, write the series folder + episodes under the first category only (alphabetical by category name) instead of duplicating across all of them. No effect when `Nest Series by Category` is OFF. ⚠ MIGRATION: changing this on an already-generated library does NOT remove the old duplicate folders — run `[⚠ DANGER] Clean up Series` once, then re-generate, to clean them up."
+      "help_text": "When grouping by category, put a series that's in several categories in the first one only.",
+      "section": "sec_series"
     },
     {
       "id": "nest_series_by_language",
-      "label": "Nest Series by Detected Language",
+      "label": "Group series by language",
       "type": "boolean",
       "default": false,
-      "help_text": "Wrap each series' folder inside a subfolder named by its detected language, e.g. `Series/Spanish/Show Name (2015)/`. Series with no detected language go into `Unknown Language/`. Combines with Nest Series by Category if both are ON. Off by default."
+      "help_text": "Put each series in a subfolder for the language in its title, such as Spanish.",
+      "section": "sec_series"
     },
     {
-      "id": "_section_maintenance",
-      "label": "[LIBRARY MAINTENANCE]",
-      "type": "info",
-      "description": "Keep the generated library in step with your provider and your other libraries."
+      "id": "min_series_year",
+      "label": "Skip series older than",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 2100,
+      "step": 1,
+      "help_text": "A year, such as 2015, by the year the series started. 0 keeps every year. Series with no year are kept.",
+      "section": "sec_series"
     },
     {
-      "id": "prune_removed",
-      "label": "Remove titles the provider dropped",
-      "type": "boolean",
-      "default": false,
-      "help_text": "After a run that walked the whole catalogue, delete the .strm and .nfo files of movies, series and episodes that are no longer in it: removed by your provider, now excluded by a filter, owned by an external library, or left behind under an old folder name after a naming setting changed. Folders left empty are removed; folders holding your own files are kept. Only runs when nothing was cut short by a batch limit, so set Batch Size to All or use the scheduled Full rescan with batch sizes of All. As a safety net it refuses to delete more than half a library in one go (a provider outage looks the same as everything being removed); the log says so, and `[⚠ DANGER] Clean up` is the tool for that case. OFF by default."
+      "id": "sec_schedule",
+      "label": "Nightly rescan",
+      "type": "section"
     },
     {
-      "id": "external_movie_libraries",
-      "label": "External movie libraries (skip these titles)",
-      "type": "string",
-      "default": "",
-      "placeholder": "/media/movies, /media/4k-movies",
-      "help_text": "Paths inside the Dispatcharr container of movie libraries you already own, comma-separated (mount them read-only). Movies found there by TMDB ID, or IMDb ID as a fallback, are not generated, and files the plugin made for them earlier are deleted from YOUR VOD folder only. IDs are read from NFO files (`<uniqueid>`, `<tmdbid>`, `<imdbid>`, `<imdb_id>`) and from `{tmdb-123}` / `[tmdbid-123]` / `{imdb-tt123}` tags in folder and file names. Nothing in these paths is ever written or deleted. The index is rebuilt by `[LIBRARY] Scan external libraries` and at the start of every Full rescan; Generate uses the last saved index."
-    },
-    {
-      "id": "external_series_libraries",
-      "label": "External series libraries (skip these titles)",
-      "type": "string",
-      "default": "",
-      "placeholder": "/media/tv",
-      "help_text": "As above, for TV. IDs come from each show's `tvshow.nfo` and from tags in folder names. A matching series is skipped whole: no episodes are generated, and its existing VOD folder is removed."
-    },
-    {
-      "id": "_section_schedule",
-      "label": "[AUTO-RESCAN SCHEDULE]",
-      "type": "info",
-      "description": "Configure the cron job. Click Apply in the Actions tab to register or update."
+      "id": "schedule_when",
+      "label": "When",
+      "type": "select",
+      "default": "0 3 * * *",
+      "options": [
+        {
+          "value": "0 3 * * *",
+          "label": "Every day at 3:00"
+        },
+        {
+          "value": "0 5 * * *",
+          "label": "Every day at 5:00"
+        },
+        {
+          "value": "0 */12 * * *",
+          "label": "Every 12 hours"
+        },
+        {
+          "value": "0 */6 * * *",
+          "label": "Every 6 hours"
+        },
+        {
+          "value": "0 3 * * 0",
+          "label": "Every Sunday at 3:00"
+        },
+        {
+          "value": "custom",
+          "label": "Custom (cron below)"
+        }
+      ],
+      "help_text": "Click Save schedule after changing.",
+      "section": "sec_schedule"
     },
     {
       "id": "schedule_cron",
-      "label": "Auto-Rescan Schedule (cron)",
+      "label": "Custom schedule (cron)",
       "type": "string",
       "default": "0 3 * * *",
-      "help_text": "Standard 5-field cron: 'minute hour day-of-month month day-of-week'. Default '0 3 * * *' = every day at 03:00. Used by Apply Schedule."
+      "placeholder": "0 3 * * *",
+      "help_text": "Used when When is Custom: minute, hour, day of month, month, day of week.",
+      "section": "sec_schedule"
     },
     {
       "id": "schedule_timezone",
-      "label": "Schedule Timezone",
-      "type": "string",
-      "default": "",
-      "placeholder": "Europe/London",
-      "help_text": "IANA timezone name the cron expression is interpreted in (e.g. 'Europe/London', 'America/New_York', 'Australia/Sydney'). Leave empty to use UTC. Affects when the cron fires — '0 3 * * *' in 'Europe/London' means 03:00 London time year-round (handling BST automatically), not 03:00 UTC."
+      "label": "Timezone",
+      "type": "select",
+      "default": "UTC",
+      "options": [
+        {
+          "value": "UTC",
+          "label": "UTC"
+        },
+        {
+          "value": "America/New_York",
+          "label": "US Eastern - New York"
+        },
+        {
+          "value": "America/Chicago",
+          "label": "US Central - Chicago"
+        },
+        {
+          "value": "America/Denver",
+          "label": "US Mountain - Denver"
+        },
+        {
+          "value": "America/Phoenix",
+          "label": "US Mountain, no DST - Phoenix"
+        },
+        {
+          "value": "America/Los_Angeles",
+          "label": "US Pacific - Los Angeles"
+        },
+        {
+          "value": "America/Anchorage",
+          "label": "US Alaska - Anchorage"
+        },
+        {
+          "value": "Pacific/Honolulu",
+          "label": "US Hawaii - Honolulu"
+        },
+        {
+          "value": "America/Toronto",
+          "label": "Canada Eastern - Toronto"
+        },
+        {
+          "value": "America/Vancouver",
+          "label": "Canada Pacific - Vancouver"
+        },
+        {
+          "value": "America/Halifax",
+          "label": "Canada Atlantic - Halifax"
+        },
+        {
+          "value": "America/Mexico_City",
+          "label": "Mexico City"
+        },
+        {
+          "value": "America/Bogota",
+          "label": "Colombia - Bogota"
+        },
+        {
+          "value": "America/Lima",
+          "label": "Peru - Lima"
+        },
+        {
+          "value": "America/Santiago",
+          "label": "Chile - Santiago"
+        },
+        {
+          "value": "America/Sao_Paulo",
+          "label": "Brazil - Sao Paulo"
+        },
+        {
+          "value": "America/Argentina/Buenos_Aires",
+          "label": "Argentina - Buenos Aires"
+        },
+        {
+          "value": "Europe/London",
+          "label": "UK - London"
+        },
+        {
+          "value": "Europe/Dublin",
+          "label": "Ireland - Dublin"
+        },
+        {
+          "value": "Europe/Lisbon",
+          "label": "Portugal - Lisbon"
+        },
+        {
+          "value": "Europe/Madrid",
+          "label": "Spain - Madrid"
+        },
+        {
+          "value": "Europe/Paris",
+          "label": "France - Paris"
+        },
+        {
+          "value": "Europe/Berlin",
+          "label": "Germany - Berlin"
+        },
+        {
+          "value": "Europe/Amsterdam",
+          "label": "Netherlands - Amsterdam"
+        },
+        {
+          "value": "Europe/Rome",
+          "label": "Italy - Rome"
+        },
+        {
+          "value": "Europe/Zurich",
+          "label": "Switzerland - Zurich"
+        },
+        {
+          "value": "Europe/Stockholm",
+          "label": "Sweden - Stockholm"
+        },
+        {
+          "value": "Europe/Athens",
+          "label": "Greece - Athens"
+        },
+        {
+          "value": "Europe/Helsinki",
+          "label": "Finland - Helsinki"
+        },
+        {
+          "value": "Europe/Warsaw",
+          "label": "Poland - Warsaw"
+        },
+        {
+          "value": "Europe/Bucharest",
+          "label": "Romania - Bucharest"
+        },
+        {
+          "value": "Europe/Istanbul",
+          "label": "Turkey - Istanbul"
+        },
+        {
+          "value": "Europe/Moscow",
+          "label": "Russia - Moscow"
+        },
+        {
+          "value": "Africa/Cairo",
+          "label": "Egypt - Cairo"
+        },
+        {
+          "value": "Africa/Johannesburg",
+          "label": "South Africa - Johannesburg"
+        },
+        {
+          "value": "Africa/Lagos",
+          "label": "Nigeria - Lagos"
+        },
+        {
+          "value": "Africa/Nairobi",
+          "label": "Kenya - Nairobi"
+        },
+        {
+          "value": "Asia/Jerusalem",
+          "label": "Israel - Jerusalem"
+        },
+        {
+          "value": "Asia/Dubai",
+          "label": "UAE - Dubai"
+        },
+        {
+          "value": "Asia/Riyadh",
+          "label": "Saudi Arabia - Riyadh"
+        },
+        {
+          "value": "Asia/Tehran",
+          "label": "Iran - Tehran"
+        },
+        {
+          "value": "Asia/Karachi",
+          "label": "Pakistan - Karachi"
+        },
+        {
+          "value": "Asia/Kolkata",
+          "label": "India - Kolkata"
+        },
+        {
+          "value": "Asia/Dhaka",
+          "label": "Bangladesh - Dhaka"
+        },
+        {
+          "value": "Asia/Bangkok",
+          "label": "Thailand - Bangkok"
+        },
+        {
+          "value": "Asia/Jakarta",
+          "label": "Indonesia - Jakarta"
+        },
+        {
+          "value": "Asia/Singapore",
+          "label": "Singapore"
+        },
+        {
+          "value": "Asia/Hong_Kong",
+          "label": "Hong Kong"
+        },
+        {
+          "value": "Asia/Shanghai",
+          "label": "China - Shanghai"
+        },
+        {
+          "value": "Asia/Tokyo",
+          "label": "Japan - Tokyo"
+        },
+        {
+          "value": "Asia/Seoul",
+          "label": "South Korea - Seoul"
+        },
+        {
+          "value": "Asia/Manila",
+          "label": "Philippines - Manila"
+        },
+        {
+          "value": "Australia/Perth",
+          "label": "Australia Western - Perth"
+        },
+        {
+          "value": "Australia/Adelaide",
+          "label": "Australia Central - Adelaide"
+        },
+        {
+          "value": "Australia/Brisbane",
+          "label": "Australia Eastern, no DST - Brisbane"
+        },
+        {
+          "value": "Australia/Sydney",
+          "label": "Australia Eastern - Sydney"
+        },
+        {
+          "value": "Pacific/Auckland",
+          "label": "New Zealand - Auckland"
+        }
+      ],
+      "help_text": "The timezone the schedule runs in.",
+      "section": "sec_schedule"
     },
     {
       "id": "schedule_target",
-      "label": "Scheduled Action",
+      "label": "What to run",
       "type": "select",
       "default": "rescan_all",
       "options": [
         {
-          "value": "scan_all_vods",
-          "label": "Scan only (totals)"
+          "value": "rescan_all",
+          "label": "Full rescan (movies and series)"
         },
         {
           "value": "generate_movies",
@@ -411,138 +521,791 @@
           "label": "Series only"
         },
         {
-          "value": "rescan_all",
-          "label": "Full rescan (movies + series)"
+          "value": "scan_all_vods",
+          "label": "Catalogue snapshot only"
         }
       ],
-      "help_text": "Which action the scheduler should run on each tick. 'Full rescan' is recommended."
+      "section": "sec_schedule"
+    },
+    {
+      "id": "sec_filters",
+      "label": "Filters",
+      "type": "section",
+      "collapsed": true
+    },
+    {
+      "id": "providers",
+      "label": "Only these providers",
+      "type": "multiselect",
+      "default": [],
+      "options": [],
+      "placeholder": "All providers",
+      "help_text": "Leave empty for all. A new provider shows here after you run Catalogue snapshot.",
+      "section": "sec_filters"
+    },
+    {
+      "id": "categories_include",
+      "label": "Only these categories",
+      "type": "multiselect",
+      "default": [],
+      "options": [],
+      "placeholder": "All categories",
+      "help_text": "Leave empty for all. The list comes from Catalogue snapshot.",
+      "section": "sec_filters"
+    },
+    {
+      "id": "categories_exclude",
+      "label": "Skip these categories",
+      "type": "multiselect",
+      "default": [],
+      "options": [],
+      "placeholder": "None",
+      "help_text": "Titles with no category are never skipped.",
+      "section": "sec_filters"
+    },
+    {
+      "id": "language_sync",
+      "label": "Only these languages",
+      "type": "multiselect",
+      "default": [],
+      "options": [
+        {
+          "value": "sq",
+          "label": "Albanian (sq)"
+        },
+        {
+          "value": "ar",
+          "label": "Arabic (ar)"
+        },
+        {
+          "value": "bn",
+          "label": "Bengali (bn)"
+        },
+        {
+          "value": "bg",
+          "label": "Bulgarian (bg)"
+        },
+        {
+          "value": "zh",
+          "label": "Chinese (zh)"
+        },
+        {
+          "value": "hr",
+          "label": "Croatian (hr)"
+        },
+        {
+          "value": "cs",
+          "label": "Czech (cs)"
+        },
+        {
+          "value": "da",
+          "label": "Danish (da)"
+        },
+        {
+          "value": "nl",
+          "label": "Dutch (nl)"
+        },
+        {
+          "value": "en",
+          "label": "English (en)"
+        },
+        {
+          "value": "fi",
+          "label": "Finnish (fi)"
+        },
+        {
+          "value": "fr",
+          "label": "French (fr)"
+        },
+        {
+          "value": "de",
+          "label": "German (de)"
+        },
+        {
+          "value": "el",
+          "label": "Greek (el)"
+        },
+        {
+          "value": "he",
+          "label": "Hebrew (he)"
+        },
+        {
+          "value": "hi",
+          "label": "Hindi (hi)"
+        },
+        {
+          "value": "hu",
+          "label": "Hungarian (hu)"
+        },
+        {
+          "value": "id",
+          "label": "Indonesian (id)"
+        },
+        {
+          "value": "it",
+          "label": "Italian (it)"
+        },
+        {
+          "value": "ja",
+          "label": "Japanese (ja)"
+        },
+        {
+          "value": "ko",
+          "label": "Korean (ko)"
+        },
+        {
+          "value": "ml",
+          "label": "Malayalam (ml)"
+        },
+        {
+          "value": "no",
+          "label": "Norwegian (no)"
+        },
+        {
+          "value": "fa",
+          "label": "Persian (fa)"
+        },
+        {
+          "value": "pl",
+          "label": "Polish (pl)"
+        },
+        {
+          "value": "pt",
+          "label": "Portuguese (pt)"
+        },
+        {
+          "value": "pa",
+          "label": "Punjabi (pa)"
+        },
+        {
+          "value": "ro",
+          "label": "Romanian (ro)"
+        },
+        {
+          "value": "ru",
+          "label": "Russian (ru)"
+        },
+        {
+          "value": "sr",
+          "label": "Serbian (sr)"
+        },
+        {
+          "value": "sk",
+          "label": "Slovak (sk)"
+        },
+        {
+          "value": "es",
+          "label": "Spanish (es)"
+        },
+        {
+          "value": "sv",
+          "label": "Swedish (sv)"
+        },
+        {
+          "value": "tl",
+          "label": "Tagalog (tl)"
+        },
+        {
+          "value": "ta",
+          "label": "Tamil (ta)"
+        },
+        {
+          "value": "te",
+          "label": "Telugu (te)"
+        },
+        {
+          "value": "th",
+          "label": "Thai (th)"
+        },
+        {
+          "value": "tr",
+          "label": "Turkish (tr)"
+        },
+        {
+          "value": "uk",
+          "label": "Ukrainian (uk)"
+        },
+        {
+          "value": "ur",
+          "label": "Urdu (ur)"
+        },
+        {
+          "value": "vi",
+          "label": "Vietnamese (vi)"
+        }
+      ],
+      "placeholder": "All languages",
+      "help_text": "Only titles whose name starts with one of these languages, such as ES - Title. Leave empty for all.",
+      "section": "sec_filters"
+    },
+    {
+      "id": "sec_naming",
+      "label": "Folder and file names",
+      "type": "section",
+      "collapsed": true
+    },
+    {
+      "id": "strip_provider_tags",
+      "label": "Remove provider tags",
+      "type": "boolean",
+      "default": false,
+      "help_text": "Removes tags like -TOP -, 4K-TOP -, -D+ - and SHWT - from names. Renames affected folders.",
+      "section": "sec_naming"
+    },
+    {
+      "id": "title_strip_prefixes",
+      "label": "Also remove",
+      "type": "text",
+      "default": "",
+      "rows": 2,
+      "placeholder": "VIP\nre:\\s*\\[MULTI\\]$",
+      "help_text": "Your own tags, one per line or comma-separated. Start a line with re: for a regular expression.",
+      "section": "sec_naming"
+    },
+    {
+      "id": "name_from_tmdb",
+      "label": "Use TMDB names",
+      "type": "boolean",
+      "default": false,
+      "help_text": "Name folders and files from TMDB's title and year when a title has a TMDB ID. Needs a TMDB key.",
+      "section": "sec_naming"
+    },
+    {
+      "id": "tmdb_api_key",
+      "label": "TMDB API key",
+      "type": "string",
+      "default": "",
+      "input_type": "password",
+      "help_text": "Free from themoviedb.org → Settings → API. The v3 key or the read access token both work.",
+      "section": "sec_naming"
+    },
+    {
+      "id": "tmdb_language",
+      "label": "TMDB name language",
+      "type": "select",
+      "default": "en-US",
+      "options": [
+        {
+          "value": "ar-SA",
+          "label": "Arabic"
+        },
+        {
+          "value": "zh-CN",
+          "label": "Chinese (simplified)"
+        },
+        {
+          "value": "zh-TW",
+          "label": "Chinese (traditional)"
+        },
+        {
+          "value": "cs-CZ",
+          "label": "Czech"
+        },
+        {
+          "value": "da-DK",
+          "label": "Danish"
+        },
+        {
+          "value": "nl-NL",
+          "label": "Dutch"
+        },
+        {
+          "value": "en-US",
+          "label": "English (US)"
+        },
+        {
+          "value": "en-GB",
+          "label": "English (UK)"
+        },
+        {
+          "value": "fi-FI",
+          "label": "Finnish"
+        },
+        {
+          "value": "fr-FR",
+          "label": "French"
+        },
+        {
+          "value": "fr-CA",
+          "label": "French (Canada)"
+        },
+        {
+          "value": "de-DE",
+          "label": "German"
+        },
+        {
+          "value": "el-GR",
+          "label": "Greek"
+        },
+        {
+          "value": "he-IL",
+          "label": "Hebrew"
+        },
+        {
+          "value": "hi-IN",
+          "label": "Hindi"
+        },
+        {
+          "value": "hu-HU",
+          "label": "Hungarian"
+        },
+        {
+          "value": "id-ID",
+          "label": "Indonesian"
+        },
+        {
+          "value": "it-IT",
+          "label": "Italian"
+        },
+        {
+          "value": "ja-JP",
+          "label": "Japanese"
+        },
+        {
+          "value": "ko-KR",
+          "label": "Korean"
+        },
+        {
+          "value": "no-NO",
+          "label": "Norwegian"
+        },
+        {
+          "value": "fa-IR",
+          "label": "Persian"
+        },
+        {
+          "value": "pl-PL",
+          "label": "Polish"
+        },
+        {
+          "value": "pt-BR",
+          "label": "Portuguese (Brazil)"
+        },
+        {
+          "value": "pt-PT",
+          "label": "Portuguese (Portugal)"
+        },
+        {
+          "value": "ro-RO",
+          "label": "Romanian"
+        },
+        {
+          "value": "ru-RU",
+          "label": "Russian"
+        },
+        {
+          "value": "sr-RS",
+          "label": "Serbian"
+        },
+        {
+          "value": "es-ES",
+          "label": "Spanish (Spain)"
+        },
+        {
+          "value": "es-MX",
+          "label": "Spanish (Latin America)"
+        },
+        {
+          "value": "sv-SE",
+          "label": "Swedish"
+        },
+        {
+          "value": "th-TH",
+          "label": "Thai"
+        },
+        {
+          "value": "tr-TR",
+          "label": "Turkish"
+        },
+        {
+          "value": "uk-UA",
+          "label": "Ukrainian"
+        },
+        {
+          "value": "vi-VN",
+          "label": "Vietnamese"
+        }
+      ],
+      "section": "sec_naming"
+    },
+    {
+      "id": "append_tmdb_id_to_folder",
+      "label": "Add TMDB ID to folder names",
+      "type": "boolean",
+      "default": false,
+      "help_text": "Adds a tag such as {tmdb-378} so your media server matches the exact title. Renames folders.",
+      "section": "sec_naming"
+    },
+    {
+      "id": "tmdb_tag_format",
+      "label": "TMDB ID format",
+      "type": "select",
+      "default": "plex",
+      "options": [
+        {
+          "value": "plex",
+          "label": "{tmdb-123} for Plex and Channels DVR"
+        },
+        {
+          "value": "jellyfin",
+          "label": "[tmdbid-123] for Jellyfin and Emby"
+        }
+      ],
+      "section": "sec_naming"
+    },
+    {
+      "id": "language_filename_suffix",
+      "label": "Add language to names",
+      "type": "boolean",
+      "default": false,
+      "help_text": "Adds - [Spanish] and so on, so two languages of the same title don't overwrite each other.",
+      "section": "sec_naming"
+    },
+    {
+      "id": "sec_nfo",
+      "label": "NFO files",
+      "type": "section",
+      "collapsed": true
+    },
+    {
+      "id": "title_tag",
+      "label": "Tag titles with",
+      "type": "string",
+      "default": "",
+      "placeholder": "[VOD]",
+      "help_text": "Text added to every movie and series title, such as [VOD], so streamed titles stand out. Use Rewrite NFO files to update existing ones.",
+      "section": "sec_nfo"
+    },
+    {
+      "id": "title_tag_position",
+      "label": "Tag position",
+      "type": "select",
+      "default": "suffix",
+      "options": [
+        {
+          "value": "suffix",
+          "label": "After the title: The Matrix [VOD]"
+        },
+        {
+          "value": "prefix",
+          "label": "Before the title: [VOD] The Matrix"
+        }
+      ],
+      "section": "sec_nfo"
+    },
+    {
+      "id": "nfo_omit_title",
+      "label": "Leave out titles",
+      "type": "boolean",
+      "default": false,
+      "help_text": "Let Jellyfin and Emby take titles from TMDB instead of the NFO.",
+      "section": "sec_nfo"
+    },
+    {
+      "id": "nfo_write_language",
+      "label": "Write the title's language",
+      "type": "boolean",
+      "default": false,
+      "help_text": "Adds a <language> tag from the title prefix, so Jellyfin fetches TMDB text in that language.",
+      "section": "sec_nfo"
+    },
+    {
+      "id": "sec_sync",
+      "label": "Library sync",
+      "type": "section",
+      "collapsed": true
+    },
+    {
+      "id": "prune_removed",
+      "label": "Remove titles the provider dropped",
+      "type": "boolean",
+      "default": false,
+      "help_text": "After a full run with batch sizes set to All, delete files for titles no longer in the catalogue. Won't delete more than half a library at once.",
+      "section": "sec_sync"
+    },
+    {
+      "id": "external_movie_libraries",
+      "label": "Movies you already have",
+      "type": "text",
+      "default": "",
+      "rows": 2,
+      "placeholder": "/media/movies",
+      "help_text": "Paths to your own movie libraries inside the container, one per line. Those titles are skipped. Nothing there is changed.",
+      "section": "sec_sync"
+    },
+    {
+      "id": "external_series_libraries",
+      "label": "Series you already have",
+      "type": "text",
+      "default": "",
+      "rows": 2,
+      "placeholder": "/media/tv",
+      "help_text": "Paths to your own TV libraries inside the container, one per line.",
+      "section": "sec_sync"
+    },
+    {
+      "id": "sec_after",
+      "label": "After each run",
+      "type": "section",
+      "collapsed": true
+    },
+    {
+      "id": "media_server_type",
+      "label": "Tell your media server",
+      "type": "select",
+      "default": "off",
+      "options": [
+        {
+          "value": "off",
+          "label": "Off"
+        },
+        {
+          "value": "jellyfin",
+          "label": "Jellyfin"
+        },
+        {
+          "value": "emby",
+          "label": "Emby"
+        },
+        {
+          "value": "channels",
+          "label": "Channels DVR"
+        },
+        {
+          "value": "kodi",
+          "label": "Kodi"
+        }
+      ],
+      "help_text": "Asks it to rescan its libraries when a run added, removed or rewrote titles, so changes show up right away.",
+      "section": "sec_after"
+    },
+    {
+      "id": "media_server_url",
+      "label": "Media server address",
+      "type": "string",
+      "default": "",
+      "placeholder": "http://192.168.1.10:8096",
+      "help_text": "As Dispatcharr reaches it. Usual ports: Jellyfin and Emby 8096, Channels DVR 8089, Kodi 8080.",
+      "section": "sec_after"
+    },
+    {
+      "id": "media_server_token",
+      "label": "Media server key",
+      "type": "string",
+      "default": "",
+      "input_type": "password",
+      "help_text": "Jellyfin or Emby API key (Dashboard → API Keys), or user:password for Kodi. Channels DVR needs none.",
+      "section": "sec_after"
+    },
+    {
+      "id": "discord_webhook_url",
+      "label": "Discord webhook URL",
+      "type": "string",
+      "default": "",
+      "input_type": "password",
+      "placeholder": "https://discord.com/api/webhooks/…",
+      "help_text": "Posts a summary of each run to this Discord channel. Leave empty for none.",
+      "section": "sec_after"
+    },
+    {
+      "id": "discord_post_mode",
+      "label": "Discord posts",
+      "type": "select",
+      "default": "changes",
+      "options": [
+        {
+          "value": "changes",
+          "label": "When something changed or went wrong"
+        },
+        {
+          "value": "every",
+          "label": "Every run"
+        },
+        {
+          "value": "errors",
+          "label": "Only when something went wrong"
+        }
+      ],
+      "section": "sec_after"
+    },
+    {
+      "id": "sec_advanced",
+      "label": "Advanced",
+      "type": "section",
+      "collapsed": true
+    },
+    {
+      "id": "omit_stream_id",
+      "label": "Let Dispatcharr pick the stream",
+      "type": "boolean",
+      "default": false,
+      "help_text": "Leaves the stream ID out of links so Dispatcharr can fail over between providers. Needs a Dispatcharr build with VOD failover.",
+      "section": "sec_advanced"
+    },
+    {
+      "id": "category_filter",
+      "label": "Only categories starting with",
+      "type": "string",
+      "default": "",
+      "placeholder": "[EN], [FR]",
+      "help_text": "Comma-separated beginnings of category names, such as [EN], [FR]. Works with the dropdowns under Filters.",
+      "section": "sec_advanced"
+    },
+    {
+      "id": "category_exclude",
+      "label": "Skip categories starting with",
+      "type": "string",
+      "default": "",
+      "placeholder": "FOR ADULTS, XXX",
+      "help_text": "Comma-separated beginnings of category names to leave out, such as FOR ADULTS, XXX.",
+      "section": "sec_advanced"
     }
   ],
   "actions": [
     {
-      "id": "scan_all_vods",
-      "label": "[LIBRARY] Catalogue snapshot",
-      "description": "Count unique Movies and Series in the Dispatcharr database. Read-only.",
-      "button_label": "Scan",
-      "button_variant": "outline",
-      "button_color": "blue"
-    },
-    {
       "id": "generate_movies",
-      "label": "[GENERATE] Movies",
-      "description": "Process movies per Batch Size. Existing .strm files are skipped.",
+      "label": "Generate movies",
+      "description": "Writes the next batch of movies. Movies already on disk are skipped.",
       "button_label": "Generate",
       "button_variant": "filled",
-      "button_color": "green"
+      "button_color": "green",
+      "async": true
     },
     {
       "id": "generate_series",
-      "label": "[GENERATE] Series",
-      "description": "Create episode .strm files. See 'Refresh Existing Series' setting.",
+      "label": "Generate series",
+      "description": "Writes the next batch of series and their episodes.",
       "button_label": "Generate",
       "button_variant": "filled",
-      "button_color": "green"
+      "button_color": "green",
+      "async": true
     },
     {
       "id": "rescan_all",
-      "label": "[GENERATE] Full rescan",
-      "description": "Rescan then force regenerate Movies + Series.",
-      "button_label": "Rescan all",
+      "label": "Full rescan",
+      "description": "Movies and series, refreshing every existing link. This is what the nightly rescan runs.",
+      "button_label": "Rescan",
       "button_variant": "filled",
       "button_color": "teal",
+      "async": true,
       "confirm": {
         "required": true,
-        "title": "Run full rescan now?",
-        "message": "Full rescan walks every Movie and every Series, re-fetching episode lists from the M3U source and writing any missing files. On large catalogues this can take many minutes. The cron schedule already runs this action nightly — only click here for an immediate refresh."
+        "title": "Run a full rescan now?",
+        "message": "Goes through every movie and series. On a large catalogue this takes a while; progress shows here."
       }
     },
     {
-      "id": "rewrite_nfos",
-      "label": "[LIBRARY] Rewrite NFO files",
-      "description": "Full rescan that also rewrites existing .nfo files with current settings.",
-      "button_label": "Rewrite NFOs",
-      "button_variant": "outline",
-      "button_color": "orange",
-      "confirm": {
-        "required": true,
-        "title": "Rewrite every NFO file?",
-        "message": "Runs a full rescan and rewrites each .nfo the plugin manages whose content differs from what current settings produce: title cleanup, TMDB names, title tag, language. Hand edits to those .nfo files are lost. .strm files are refreshed as in a normal rescan."
-      }
-    },
-    {
-      "id": "scan_external_libraries",
-      "label": "[LIBRARY] Scan external libraries",
-      "description": "Index TMDB/IMDb IDs in your external libraries so Generate skips them. Read-only.",
+      "id": "scan_all_vods",
+      "label": "Catalogue snapshot",
+      "description": "Counts movies and series per provider, lists category names and refreshes the provider list. Read-only.",
       "button_label": "Scan",
-      "button_variant": "outline",
+      "button_variant": "light",
+      "button_color": "blue"
+    },
+    {
+      "id": "apply_schedule",
+      "label": "Save schedule",
+      "description": "Turns the nightly rescan on, or updates it. Click again after changing any setting.",
+      "button_label": "Save",
+      "button_variant": "light",
       "button_color": "blue"
     },
     {
       "id": "schedule_status",
-      "label": "[SCHEDULE] Show status",
-      "description": "Show registered cron, last run, and total runs.",
+      "label": "Schedule status",
+      "description": "Shows the schedule, its last run and whether settings changed since it was saved.",
       "button_label": "Status",
-      "button_variant": "outline",
+      "button_variant": "light",
       "button_color": "blue"
     },
     {
       "id": "schedule_test_fire",
-      "label": "[SCHEDULE] Test fire now",
-      "description": "Fire the scheduled task immediately. Verifies the cron pipeline.",
-      "button_label": "Test fire",
-      "button_variant": "outline",
+      "label": "Run the scheduled job now",
+      "description": "Runs what the schedule runs, right now, to check it works.",
+      "button_label": "Run",
+      "button_variant": "light",
       "button_color": "blue",
       "confirm": {
         "required": true,
-        "title": "Fire scheduled task now?",
-        "message": "Runs the same action the cron will fire (with the snapshotted settings) right now. Useful to verify the pipeline works. May take many minutes depending on the action."
+        "title": "Run the scheduled job now?",
+        "message": "Runs the scheduled action with the saved schedule settings. It can take a while."
       }
-    },
-    {
-      "id": "apply_schedule",
-      "label": "[SCHEDULE] Apply / Update",
-      "description": "Register or update the cron task. Re-click after changing any setting.",
-      "button_label": "Apply",
-      "button_variant": "outline",
-      "button_color": "blue"
     },
     {
       "id": "remove_schedule",
-      "label": "[SCHEDULE] Unschedule",
-      "description": "Remove the periodic auto-rescan task.",
-      "button_label": "Remove",
-      "button_variant": "outline",
+      "label": "Turn off schedule",
+      "description": "Stops the nightly rescan. Save schedule turns it back on.",
+      "button_label": "Turn off",
+      "button_variant": "light",
       "button_color": "orange",
       "confirm": {
         "required": true,
-        "title": "Remove auto-rescan schedule?",
-        "message": "This unregisters the periodic task. You can re-create it any time with Apply."
+        "title": "Turn off the nightly rescan?",
+        "message": "You can turn it back on any time with Save schedule."
       }
     },
     {
+      "id": "rewrite_nfos",
+      "label": "Rewrite NFO files",
+      "description": "A full rescan that also updates NFO files to match current settings.",
+      "button_label": "Rewrite",
+      "button_variant": "light",
+      "button_color": "orange",
+      "async": true,
+      "confirm": {
+        "required": true,
+        "title": "Rewrite NFO files?",
+        "message": "NFO files that differ from current settings are rewritten, so hand edits to them are lost."
+      }
+    },
+    {
+      "id": "scan_external_libraries",
+      "label": "Scan your libraries",
+      "description": "Re-reads the libraries under Library sync so Generate skips titles you already have. Read-only.",
+      "button_label": "Scan",
+      "button_variant": "light",
+      "button_color": "blue"
+    },
+    {
+      "id": "test_media_server",
+      "label": "Test media server",
+      "description": "Checks the media server under After each run answers, without starting a scan.",
+      "button_label": "Test",
+      "button_variant": "light",
+      "button_color": "blue"
+    },
+    {
+      "id": "test_discord",
+      "label": "Send test Discord message",
+      "description": "Posts a test message to the Discord webhook under After each run.",
+      "button_label": "Test",
+      "button_variant": "light",
+      "button_color": "blue"
+    },
+    {
       "id": "cleanup_movies",
-      "label": "[⚠ DANGER] Clean up Movies",
-      "description": "Delete plugin .strm/.nfo from Movies root. User files preserved.",
-      "button_label": "Clean up",
+      "label": "Delete generated movies",
+      "description": "Deletes every .strm and .nfo this plugin wrote under the Movies folder. Your own files are kept.",
+      "button_label": "Delete",
       "button_variant": "filled",
       "button_color": "red",
       "confirm": {
         "required": true,
         "title": "Delete generated movie files?",
-        "message": "This deletes every .strm and .nfo file this plugin created under your Movies root. User-added files (subtitles, posters, custom .nfo) in those folders are preserved. Continue?"
+        "message": "Every .strm and .nfo this plugin wrote under your Movies folder is deleted. Subtitles, posters and other files you added are kept."
       }
     },
     {
       "id": "cleanup_series",
-      "label": "[⚠ DANGER] Clean up Series",
-      "description": "Delete plugin .strm/.nfo from Series root. User files preserved.",
-      "button_label": "Clean up",
+      "label": "Delete generated series",
+      "description": "Deletes every .strm and .nfo this plugin wrote under the Series folder. Your own files are kept.",
+      "button_label": "Delete",
       "button_variant": "filled",
       "button_color": "red",
       "confirm": {
         "required": true,
         "title": "Delete generated series files?",
-        "message": "This deletes every .strm and .nfo file this plugin created under your Series root. User-added files in those folders are preserved. Continue?"
+        "message": "Every .strm and .nfo this plugin wrote under your Series folder is deleted. Files you added are kept."
       }
     }
   ]

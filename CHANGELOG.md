@@ -1,5 +1,23 @@
 # Changelog
 
+## v2.1.0: a new settings page, better filters, and news after each run
+
+The settings page is rebuilt around Dispatcharr's newer plugin format (manifest version 1), so it now needs **Dispatcharr v0.34.0 or later**. Your saved settings carry over.
+
+- **Sections that open and close.** Setup, Movies, Series and Nightly rescan start open. Filters, Folder and file names, NFO files, Library sync and Advanced start closed.
+- **Short help.** Every setting has a sentence or two instead of a paragraph; the detail is in the README.
+- **Choose your providers.** New **Only these providers** under Filters lists your M3U accounts that have VOD, by name, inactive ones marked. Pick any number; leave it empty for all. Catalogue snapshot now counts movies and series per provider and refreshes the list, so a newly added provider shows up. Turning off a provider leaves its files in place unless **Remove titles the provider dropped** is on.
+- **Categories from a list.** **Only these categories** and **Skip these categories** are now dropdowns of your provider's real category names, with title counts, instead of boxes you type into. The old "starts with" boxes still work and have moved to **Advanced** as **Only/Skip categories starting with**.
+- **Minimum year.** **Skip movies older than** and **Skip series older than**: enter a year such as 2000. Titles with no year are kept.
+- **Schedule presets.** **When** offers every day at 3:00 or 5:00, every 12 or 6 hours, or every Sunday, with **Custom** for your own cron. A cron you set before is kept and shows as the matching preset or Custom.
+- **Dropdowns.** Timezone, TMDB name language and the language filter are now dropdowns. The language filter is a multi-select called **Only these languages**; a list typed into the old box is picked up until you save the new one. A timezone or language that isn't in a list is kept and shown as "(saved)".
+- **Tell your media server.** New **After each run** section: after a run that added, removed or rewrote titles, ask Jellyfin, Emby, Channels DVR or Kodi to rescan its libraries, so changes show up at once. **Test media server** checks the address and key.
+- **Discord summaries.** A summary card per run (added, removed, errors, time taken), posted when something changed or went wrong, on every run, or only on problems. **Send test Discord message** checks the webhook.
+- **Clearer actions.** Plain names (Generate movies, Save schedule, Delete generated series…) in the order you use them.
+- **Background runs with progress.** Generate movies, Generate series, Full rescan and Rewrite NFO files run in the background with a progress bar, so large runs no longer time out at your reverse proxy. Results stay in the plugin's task history.
+- **Permissions.** Dispatcharr now asks you to approve what the plugin does when you enable it: writing to your Movies and Series folders, reaching the internet (your provider, and TMDB if used), and running in the background.
+- **Other.** Multi-line boxes for the prefix list and library paths, the TMDB API key is hidden, and the plugin's author and help links point at this fork.
+
 ## v2.0.0: renumbered to stay ahead of upstream
 
 The same plugin as v1.0.0, renumbered. Dispatcharr's update check compares the installed version with the official catalogue, which has upstream's v1.18.1, so it could treat this fork's 1.0.0 as older and offer upstream's version as an "update". Numbering from 2.0.0 keeps the fork ahead of upstream's 1.x releases.
