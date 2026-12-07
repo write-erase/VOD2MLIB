@@ -214,7 +214,7 @@ class TestCategoryDropdowns:
 
     def test_fields(self):
         ids = [f["id"] for f in Plugin.fields if f.get("section") == "sec_filters"]
-        assert ids == ["providers", "categories_include", "categories_exclude", "language_sync"]
+        assert ids == ["providers", "categories_include", "categories_exclude", "language_sync", "language_untagged"]
         assert field(Plugin.fields, "category_filter")["section"] == "sec_advanced"
         assert field(Plugin.fields, "category_exclude")["section"] == "sec_advanced"
 

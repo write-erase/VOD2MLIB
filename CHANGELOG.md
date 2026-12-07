@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.1.1: a language filter that fits more providers, clearer folder errors, schedule fixes
+
+- **Folder problems stop the run with one clear message.** Before writing anything, Generate checks it can write to your Movies or Series folder. If not, it stops and says which folder and which user Dispatcharr runs plugins as, instead of logging an error for every title. If writes start failing partway through, the run stops after 20 in a row.
+- **Scheduled runs use the plugin version you have installed.** After an update, the nightly rescan kept running the previous version's code until Dispatcharr restarted. It now always uses the newest. Dispatcharr's log no longer repeats a `DuplicateTaskNameWarning` every time it reloads plugins.
+- **Lighter on big catalogues.** The provider and category lists in Filters are cached for five minutes instead of being counted every time Dispatcharr reloads plugins; Catalogue snapshot refreshes them.
+- **Language filter works with more providers.** **Only these languages** now also reads the language from the category (`EN | Action`, `Movies | EN`, `ENGLISH MOVIES`, `LATINO`) when the title has no language prefix, and recognises `EN: Title` and category tags such as `ESP: Documentales`. A new **Titles with no language** setting chooses whether titles with no language anywhere are skipped (as before) or kept. If the filter matches nothing, the run says why and what to change, and **Catalogue snapshot** counts titles per language, found in titles or in categories.
+- **Fix:** `UK - Title` is English, not Ukrainian. `US`, `GB`, `AU` and `NZ` are read as English too, and `UA` as Ukrainian. With **Add language to names** or language folders on, affected titles move to an English name or folder.
+- **Fix:** a tag in brackets no longer leaves empty brackets in names: `The Covenant [4K]` becomes `The Covenant`, not `The Covenant []`.
+- **Fix:** a quality tag at the start of a title no longer leaves its colon behind: `4K: Overdose` becomes `Overdose`, not `: Overdose`. `4KDV`, `DV` and `DoVi` (Dolby Vision) are removed like other quality tags.
+- **Fix:** the progress line reads `[1,204 of 316,101] Title (Year)`; it used to say "1 created" even when nothing was written.
+
+After updating from 2.1.0, restart Dispatcharr once so the schedule picks up the fix; from then on, updates apply without a restart.
+
 ## v2.1.0: a new settings page, better filters, and news after each run
 
 The settings page is rebuilt around Dispatcharr's newer plugin format (manifest version 1), so it now needs **Dispatcharr v0.34.0 or later**. Your saved settings carry over.

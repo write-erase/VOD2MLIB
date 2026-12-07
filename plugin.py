@@ -1,7 +1,7 @@
 """
 VOD to Media Library — Dispatcharr VOD .strm Generator Plugin
 (slug: vod2mlib)
-v2.1.0 (write-erase fork, based on upstream v1.18.1) — provider-tag stripping and TMDB naming (#21), NFO title tag
+v2.1.1 (write-erase fork, based on upstream v1.18.1) — provider-tag stripping and TMDB naming (#21), NFO title tag
           (#19), removal of dropped titles (#16), external-library
           skip-list (#13), language features from PR #15 (#14).
 
@@ -152,7 +152,7 @@ class Plugin:
     """Generate .strm files for VOD movies from Dispatcharr."""
     
     name = "VOD to Media Library"
-    version = "2.1.0"
+    version = "2.1.1"
     help_url = "https://github.com/R3XCHRIS/VOD2MLIB#readme"
     description = (
         "Convert Dispatcharr VODs into media-server-friendly .strm files, with "
@@ -276,6 +276,7 @@ class Plugin:
         r'([A-Z]{2,3})\s+-\s*'                              # EN - Title
         r'|([A-Z]{2,3})\s*\|\s*'                            # EN| Title
         r'|(EN)\s+'                                         # EN Title (EN only)
+        r'|([A-Z]{2}):\s+'                                  # EN: Title (two letters only)
         r'|[' + _BULLET_CHARS + r']+\s*([A-Za-z]{2,8})\s*[' + _BULLET_CHARS + r']+\s*'  # ▪NL▪ Title
         r')'
     )
@@ -347,6 +348,7 @@ class Plugin:
         "HEB": "he", "THA": "th", "VIE": "vi", "IND": "id", "TGL": "tl", "URD": "ur",
         "BEN": "bn", "TAM": "ta", "TEL": "te", "MAR": "mr", "GUJ": "gu", "KAN": "kn",
         "MAL": "ml", "PAN": "pa", "NEP": "ne", "SIN": "si", "CAT": "ca", "GLG": "gl",
+        "ESP": "es",
         # --- provider-specific 2-letter overrides, confirmed against a real
         # multi-provider VOD catalogue by cross-checking actual titles AND
         # M3U category names (e.g. "IR - PERSIAN SUB/DUB" confirms IR; run
@@ -369,6 +371,43 @@ class Plugin:
     # multi-audio/version markers, or provider shorthand confirmed (see
     # _LANGUAGE_CODE_MAP comment above) to mean something else entirely.
     # Better to write no <language> tag than a wrong one.
+    # Country tags providers put where a language code would go. They win
+    # over ISO 639-1: "UK - Title" is a British title, not Ukrainian (that's
+    # "UA" on IPTV lists).
+    _COUNTRY_LANGUAGE_TAGS = {
+        "UK": "en", "GB": "en", "US": "en", "USA": "en", "AU": "en", "NZ": "en",
+        "UA": "uk", "LATAM": "es", "LAT": "es", "MX": "es", "BR": "pt",
+    }
+
+    # Whole-word language names found in category names ("ENGLISH MOVIES",
+    # "Español | Series", "LATINO"), for the category fallback.
+    _LANGUAGE_NAME_WORDS = {
+        "english": "en", "spanish": "es", "espanol": "es", "español": "es", "latino": "es",
+        "castellano": "es", "french": "fr", "francais": "fr", "français": "fr",
+        "german": "de", "deutsch": "de", "italian": "it", "italiano": "it",
+        "portuguese": "pt", "portugues": "pt", "português": "pt", "brazilian": "pt",
+        "dutch": "nl", "nederlands": "nl", "swedish": "sv", "svenska": "sv",
+        "norwegian": "no", "norsk": "no", "danish": "da", "dansk": "da",
+        "finnish": "fi", "suomi": "fi", "polish": "pl", "polski": "pl",
+        "russian": "ru", "turkish": "tr", "turkce": "tr", "türkçe": "tr",
+        "arabic": "ar", "persian": "fa", "farsi": "fa", "hebrew": "he",
+        "hindi": "hi", "urdu": "ur", "punjabi": "pa", "tamil": "ta", "telugu": "te",
+        "malayalam": "ml", "bengali": "bn", "chinese": "zh", "mandarin": "zh",
+        "cantonese": "zh", "japanese": "ja", "korean": "ko", "thai": "th",
+        "vietnamese": "vi", "indonesian": "id", "filipino": "tl", "tagalog": "tl",
+        "greek": "el", "romanian": "ro", "hungarian": "hu", "czech": "cs",
+        "slovak": "sk", "bulgarian": "bg", "croatian": "hr", "serbian": "sr",
+        "albanian": "sq", "ukrainian": "uk",
+    }
+    _LANGUAGE_NAME_RE = re.compile(
+        r"(?<![\w])(" + "|".join(sorted(map(re.escape, _LANGUAGE_NAME_WORDS), key=len, reverse=True))
+        + r")(?![\w])", re.IGNORECASE)
+    # "Movies | EN", "Action - FR": a code at the END of a category name.
+    _CATEGORY_SUFFIX_RE = re.compile(r"[|\-–]\s*([A-Za-z]{2,5})\s*$")
+    # "ESP: DOCUMENTALES", "ENG: Action". Category names only: in a title,
+    # "CSI: Miami" is the name, not a tag.
+    _CATEGORY_COLON_TAG_RE = re.compile(r"^\s*([A-Za-z]{2,5})\s*:\s")
+
     _NON_LANGUAGE_TOKENS = {
         "MULTI", "VO", "VOST", "VOSTFR", "DUAL", "SUB", "SUBS", "DUB",
         # Confirmed against real catalogue data — these look like language
@@ -457,7 +496,7 @@ class Plugin:
     # Stripped from folder names so media-server scrapers see a clean title.
     # Word-boundary anchored so legitimate substrings ("Whiplash" etc.) survive.
     _QUALITY_TOKEN_ALT = (
-        r'4K|UHD|FHD|HD|SD|HDR(?:10\+?)?|HEVC|H\.?26[45]|x26[45]|'
+        r'4K|4KDV|DV|DoVi|UHD|FHD|HD|SD|HDR(?:10\+?)?|HEVC|H\.?26[45]|x26[45]|'
         r'1080p|720p|2160p|480p|BluRay|BDRip|DVDRip|WEB-?DL|HDTV|REMUX'
     )
     _QUALITY_TOKEN_RE = re.compile(r'\b(' + _QUALITY_TOKEN_ALT + r')\b', re.IGNORECASE)
@@ -1206,7 +1245,25 @@ class Plugin:
                 }
             ],
             "placeholder": "All languages",
-            "help_text": "Only titles whose name starts with one of these languages, such as ES - Title. Leave empty for all.",
+            "help_text": "Only titles in these languages, read from the start of the title (ES - Title) or else from the category. Leave empty for all.",
+            "section": "sec_filters"
+        },
+        {
+            "id": "language_untagged",
+            "label": "Titles with no language",
+            "type": "select",
+            "default": "skip",
+            "options": [
+                {
+                    "value": "skip",
+                    "label": "Skip them"
+                },
+                {
+                    "value": "keep",
+                    "label": "Keep them"
+                }
+            ],
+            "help_text": "When Only these languages is set: what to do with titles whose language isn't in the title or category.",
             "section": "sec_filters"
         },
         {
@@ -1910,6 +1967,27 @@ class Plugin:
                     logger.info("  %s %-30s %7d movies %7d series%s", mark, name, mv, sr, note)
                 logger.info("=" * 60)
 
+            # Languages: how this provider tags them, for Only these languages.
+            lang_counts = {}
+            for model, title_field in ((M3UMovieRelation, "movie__name"), (M3USeriesRelation, "series__name")):
+                rows = (model.objects.filter(m3u_account__is_active=True)
+                        .values_list(title_field, "category__name").iterator())
+                for title, category in rows:
+                    code, where = self._detect_language(title, category)
+                    entry = lang_counts.setdefault(code, [0, 0])
+                    entry[0 if where == "title" else 1] += 1
+            if lang_counts:
+                logger.info("")
+                logger.info("LANGUAGES — for Filters → Only these languages (found in titles / in categories):")
+                for code, (in_title, in_cat) in sorted(
+                        ((c, v) for c, v in lang_counts.items() if c), key=lambda kv: -sum(kv[1]))[:25]:
+                    logger.info("  %-22s %8d  (%d / %d)", f"{self._language_display_name(code)} ({code})",
+                                in_title + in_cat, in_title, in_cat)
+                untagged = sum(lang_counts.get(None, [0, 0]))
+                if untagged:
+                    logger.info("  %-22s %8d", "No language found", untagged)
+                logger.info("=" * 60)
+
             # Category breakdown — the exact names to type into Category Filter
             # / Category Exclude. People guess at names their provider shows in
             # titles rather than the category the DB actually stores (#8), so
@@ -1964,6 +2042,7 @@ class Plugin:
             if orphan_movie or orphan_series:
                 message += f" ({orphan_movie + orphan_series} orphaned — no active provider)"
 
+            Plugin._list_cache.clear()
             return {
                 "status": "ok",
                 "message": message,
@@ -2441,10 +2520,29 @@ class Plugin:
         except Exception:
             return self.fields
 
+    # Provider and category lists for the dropdowns, cached per process.
+    # Dispatcharr rebuilds the settings fields on every plugin discovery,
+    # which can be every few seconds, and counting a large catalogue each
+    # time is wasteful. Catalogue snapshot clears the cache.
+    LIST_CACHE_SECONDS = 300
+    _list_cache = {}
+
+    def _cached(self, key, compute):
+        hit = Plugin._list_cache.get(key)
+        now = time.monotonic()
+        if hit and now - hit[0] < self.LIST_CACHE_SECONDS:
+            return hit[1]
+        value = compute()
+        Plugin._list_cache[key] = (now, value)
+        return value
+
     def _vod_accounts(self):
         """[(id, name, is_active)] for every M3U account that has movies or
         series in Dispatcharr, by name. Empty when the database can't be read
         (as when Dispatcharr shows the plugin before enabling it)."""
+        return self._cached("accounts", self._query_vod_accounts)
+
+    def _query_vod_accounts(self):
         try:
             from apps.m3u.models import M3UAccount
             from apps.vod.models import M3UMovieRelation, M3USeriesRelation
@@ -2536,7 +2634,7 @@ class Plugin:
                     known.add(value)
         return fields
 
-    def _matches_language_filter(self, lang_code, allowed_codes) -> bool:
+    def _matches_language_filter(self, lang_code, allowed_codes, keep_untagged=False) -> bool:
         """True when `lang_code` (the result of `_extract_language_prefix`,
         already a lower-cased ISO code or None) is in `allowed_codes`.
 
@@ -2547,7 +2645,7 @@ class Plugin:
         if not allowed_codes:
             return True
         if not lang_code:
-            return False
+            return keep_untagged
         return lang_code.lower() in allowed_codes
 
     def _apply_category_exclude(self, query, category_exclude):
@@ -2625,6 +2723,9 @@ class Plugin:
 
     def _category_counts(self):
         """{category name: [movies, series]} on active accounts."""
+        return self._cached("categories", self._query_category_counts)
+
+    def _query_category_counts(self):
         from apps.vod.models import M3UMovieRelation, M3USeriesRelation
         from django.db.models import Count
         counts = {}
@@ -2733,6 +2834,8 @@ class Plugin:
         nest_by_lang = bool(settings.get("nest_movies_by_language", False))
         min_year = self._min_year(settings, "min_movie_year")
         language_filter_codes = self._language_filter_codes(settings)
+        keep_untagged = (settings.get("language_untagged") or "skip") == "keep"
+        lang_passed = 0
         language_filter = ", ".join(language_filter_codes)
 
         ok, err = self._validate_dispatcharr_url(dispatcharr_url, logger)
@@ -2807,10 +2910,10 @@ class Plugin:
             logger.error("Database query failed: %s", e)
             return {"status": "error", "message": f"Database error: {e}"}
 
-        try:
-            os.makedirs(root_folder, exist_ok=True)
-        except OSError as e:
-            return {"status": "error", "message": f"Folder creation error: {e}"}
+        problem = self._prepare_root(root_folder)
+        if problem:
+            logger.error(problem)
+            return {"status": "error", "message": problem}
 
         created_strm = 0
         refreshed_strm = 0
@@ -2827,6 +2930,8 @@ class Plugin:
         external_skipped = 0
         external_removed = 0
         walk_complete = True
+        write_failures = 0
+        abort_message = None
         # Every .strm this run says should exist; the prune deletes the rest.
         expected_strm = set()
         external = self._external_index(settings, "movies", logger)
@@ -2851,10 +2956,12 @@ class Plugin:
                     continue
                 seen_movie_uuids.add(movie.uuid)
             if language_filter_codes:
-                detected_lang = self._extract_language_prefix(movie.name or "")
-                if not self._matches_language_filter(detected_lang, language_filter_codes):
+                detected_lang, _ = self._detect_language(
+                    movie.name, relation.category.name if relation.category else "")
+                if not self._matches_language_filter(detected_lang, language_filter_codes, keep_untagged):
                     lang_filtered += 1
                     continue
+                lang_passed += 1
             if min_year:
                 title_year = self._title_year(movie)
                 if title_year and title_year < min_year:
@@ -2889,10 +2996,9 @@ class Plugin:
             )
             written = created_strm + refreshed_strm
             log_this = (written + 1) % self.LOG_EVERY == 1 or written < self.LOG_FIRST_N
-            verb = "refreshed" if is_existing else "created"
             if log_this:
                 logger.info("")
-                logger.info("[%d %s / %d scanned] %s (%s)", written + 1, verb, scanned, movie_name, year or "—")
+                logger.info("[%d of %d] %s (%s)", scanned, total_count, movie_name, year or "—")
 
             try:
                 os.makedirs(movie_folder, exist_ok=True)
@@ -2926,9 +3032,19 @@ class Plugin:
                         logger.info("  ✓ wrote .strm%s", " + .nfo" if wrote_nfo else "")
                     else:
                         logger.info("  · .strm already current (mtime preserved)%s", " + wrote .nfo" if wrote_nfo else "")
+                write_failures = 0
             except OSError as e:
                 logger.error("  ✗ %s: %s", movie_name, e)
                 errors += 1
+                if e.errno in self._UNWRITABLE_ERRNOS:
+                    write_failures += 1
+                    if write_failures >= self.WRITE_FAILURE_LIMIT:
+                        abort_message = (
+                            f"Stopped after {write_failures} write failures in a row: {e.strerror or e} "
+                            f"under {root_folder}. Dispatcharr runs plugins as {self._who_am_i()}, which "
+                            f"needs write access there.")
+                        walk_complete = False
+                        break
 
             if batch_size != "all":
                 # In refresh mode an already-current file still counts as
@@ -2947,6 +3063,11 @@ class Plugin:
                         logger.info("Batch complete: %d new .strm written (scanned %d, %d already done).", created_strm, scanned, skipped)
                     walk_complete = scanned >= total_count
                     break
+
+        if abort_message:
+            logger.error(abort_message)
+            return {"status": "error", "message": abort_message, "created_strm": created_strm,
+                    "errors": errors, "scanned": scanned, "total_in_db": total_count}
 
         prune = None
         if prune_removed:
@@ -3001,6 +3122,10 @@ class Plugin:
             summary_msg += f", deduped {deduped} multi-category duplicates"
         if language_filter_codes and lang_filtered:
             summary_msg += f", {lang_filtered} skipped by language filter"
+            if not lang_passed:
+                hint = self._language_filter_hint("movie")
+                logger.warning(hint)
+                summary_msg += f". {hint}"
         if year_filtered:
             summary_msg += f", {year_filtered} older than {min_year} skipped"
         if rewritten_nfo:
@@ -3114,6 +3239,8 @@ class Plugin:
         nest_by_lang = bool(settings.get("nest_series_by_language", False))
         min_year = self._min_year(settings, "min_series_year")
         language_filter_codes = self._language_filter_codes(settings)
+        keep_untagged = (settings.get("language_untagged") or "skip") == "keep"
+        lang_passed = 0
         language_filter = ", ".join(language_filter_codes)
 
         ok, err = self._validate_dispatcharr_url(dispatcharr_url, logger)
@@ -3189,10 +3316,10 @@ class Plugin:
             logger.error("Query failed: %s", e)
             return {"status": "error", "message": f"Database error: {e}"}
 
-        try:
-            os.makedirs(series_root, exist_ok=True)
-        except OSError as e:
-            return {"status": "error", "message": f"Folder creation error: {e}"}
+        problem = self._prepare_root(series_root)
+        if problem:
+            logger.error(problem)
+            return {"status": "error", "message": problem}
 
         if refresh_existing:
             logger.info("Refresh-existing mode: scanning all series for new episodes...")
@@ -3224,10 +3351,12 @@ class Plugin:
                     continue
                 seen_series_uuids.add(series_rel.series.uuid)
             if language_filter_codes:
-                detected_lang = self._extract_language_prefix(series_rel.series.name or "")
-                if not self._matches_language_filter(detected_lang, language_filter_codes):
+                detected_lang, _ = self._detect_language(
+                    series_rel.series.name, series_rel.category.name if series_rel.category else "")
+                if not self._matches_language_filter(detected_lang, language_filter_codes, keep_untagged):
                     lang_filtered += 1
                     continue
+                lang_passed += 1
             if min_year:
                 title_year = self._title_year(series_rel.series)
                 if title_year and title_year < min_year:
@@ -3266,6 +3395,8 @@ class Plugin:
             logger.info("Deduped %d multi-category series (only the first-encountered category survives).", deduped)
         if language_filter_codes and lang_filtered:
             logger.info("Skipped %d series by language filter.", lang_filtered)
+            if not lang_passed:
+                logger.warning(self._language_filter_hint("series"))
         if year_filtered:
             logger.info("Skipped %d series older than %d.", year_filtered, min_year)
         logger.info("")
@@ -3730,6 +3861,36 @@ class Plugin:
                 "message": f"{series_name} - ✗ Error: {e}",
             }
     
+    # Write errors that mean "this folder isn't writable", not "this one
+    # title is odd": after this many in a row, a run stops.
+    WRITE_FAILURE_LIMIT = 20
+    _UNWRITABLE_ERRNOS = (13, 1, 30, 28)  # EACCES, EPERM, EROFS, ENOSPC
+
+    def _who_am_i(self):
+        try:
+            return f"user {os.getuid()}, group {os.getgid()}"
+        except AttributeError:
+            return "the Dispatcharr user"
+
+    def _prepare_root(self, root):
+        """Create the output root and prove the plugin can write in it.
+        Returns None when fine, else a message saying what to fix."""
+        try:
+            os.makedirs(root, exist_ok=True)
+        except OSError as e:
+            return (f"Can't create {root}: {e.strerror or e}. Check that the path is inside a folder "
+                    f"mapped into the Dispatcharr container (volumes in docker-compose.yml), "
+                    f"and that {self._who_am_i()} may write there.")
+        probe = os.path.join(root, f".vod2mlib-write-test-{os.getpid()}")
+        try:
+            with open(probe, "w") as f:
+                f.write("ok")
+            os.remove(probe)
+        except OSError as e:
+            return (f"Can't write to {root}: {e.strerror or e}. Dispatcharr runs plugins as "
+                    f"{self._who_am_i()}, which needs write access there.")
+        return None
+
     def _write_nfo(self, path, build, rewrite=False):
         """Write an NFO and say what happened: "created", "rewritten" or None.
 
@@ -4291,10 +4452,53 @@ class Plugin:
                 token = next((g for g in match.groups() if g), None)
         if not token:
             return None
-        token = token.upper()
+        return self._language_for_token(token)
+
+    def _language_filter_hint(self, kind):
+        return (f"No {kind} matched Only these languages: their language wasn't found in the title "
+                f"or category. Catalogue snapshot shows how your provider marks languages. Set "
+                f"Titles with no language to Keep them, or filter by category instead.")
+
+    def _language_for_token(self, token):
+        """ISO code for a provider language token, or None."""
+        token = (token or "").upper()
+        if token in self._COUNTRY_LANGUAGE_TAGS:
+            return self._COUNTRY_LANGUAGE_TAGS[token]
         if token in self._NON_LANGUAGE_TOKENS:
             return None
         return self._LANGUAGE_CODE_MAP.get(token)
+
+    def _language_from_category(self, category):
+        """ISO code for a category name: a leading tag ("EN | Action"), a
+        trailing one ("Movies | EN"), or a language word ("ENGLISH MOVIES")."""
+        if not category:
+            return None
+        code = self._extract_language_prefix(category)
+        if code:
+            return code
+        match = self._CATEGORY_COLON_TAG_RE.match(category)
+        if match:
+            code = self._language_for_token(match.group(1))
+            if code:
+                return code
+        match = self._CATEGORY_SUFFIX_RE.search(category)
+        if match:
+            code = self._language_for_token(match.group(1))
+            if code:
+                return code
+        match = self._LANGUAGE_NAME_RE.search(category)
+        return self._LANGUAGE_NAME_WORDS.get(match.group(1).lower()) if match else None
+
+    def _detect_language(self, title, category=""):
+        """(code, where) for the language filter: from the title's prefix,
+        else from the category name. (None, None) when neither says."""
+        code = self._extract_language_prefix(title or "")
+        if code:
+            return code, "title"
+        code = self._language_from_category(category)
+        if code:
+            return code, "category"
+        return None, None
 
     def _language_display_name(self, code: str) -> str:
         """Human-readable label for an ISO 639-1 code, for the filename
@@ -4357,8 +4561,14 @@ class Plugin:
         if match:
             year = int(match.group(1))
             title = title[:match.start()]
-        # Strip quality tokens and collapse repeated whitespace.
-        title = self._QUALITY_TOKEN_RE.sub('', title)
+        # Strip quality tokens, then any brackets they leave empty
+        # ("The Covenant [4K]" -> "The Covenant"), and collapse whitespace.
+        stripped = self._QUALITY_TOKEN_RE.sub('', title)
+        if stripped != title:
+            # A leading token can leave its separator behind:
+            # "4K: Overdose" -> ": Overdose".
+            stripped = stripped.lstrip(' -_:|')
+        title = self._EMPTY_DELIM_RE.sub(' ', stripped)
         title = re.sub(r'\s+', ' ', title).strip()
         # Trim trailing punctuation left behind by token removal (e.g. "Title -").
         title = title.rstrip(' -_.,;:').strip()
@@ -5158,30 +5368,55 @@ def _vod2mlib_schedule_logger():
     return logger
 
 
+def _vod2mlib_run_scheduled(action="rescan_all", settings=None):
+    """Body of the scheduled task: run the action, then stamp last_run_at.
+
+    Bumping PeriodicTask.last_run_at on completion makes Schedule status
+    reflect test runs (which bypass beat) and record completion rather than
+    dispatch time.
+    """
+    logger = _vod2mlib_schedule_logger()
+    result = Plugin().run(action, {}, {"logger": logger, "settings": settings or {}})
+    try:
+        from django.utils import timezone
+        from django_celery_beat.models import PeriodicTask
+        PeriodicTask.objects.filter(name=Plugin.SCHEDULE_TASK_NAME).update(
+            last_run_at=timezone.now(),
+        )
+    except Exception as e:
+        logger.warning("Failed to bump PeriodicTask.last_run_at: %s", e)
+    return result
+
+
+def _vod2mlib_scheduled_rescan(action="rescan_all", settings=None):
+    """Celery entry point for the schedule.
+
+    Dispatcharr re-imports this module whenever it reloads plugins, but a
+    Celery worker keeps the first task registered under a name for its whole
+    life. So the registered function hands off to the newest loaded copy of
+    this module: after a plugin update, scheduled runs use the new code
+    without restarting Dispatcharr.
+    """
+    import sys as _sys
+    newest = getattr(_sys.modules.get(__name__), "_vod2mlib_run_scheduled", None)
+    return (newest or _vod2mlib_run_scheduled)(action, settings)
+
+
+def _vod2mlib_register_scheduled_task():
+    """Register the scheduled task with Celery once per process. Registering
+    again on every plugin reload made Celery log DuplicateTaskNameWarning
+    each time, and the new registration was ignored anyway."""
+    from celery import current_app, shared_task
+    try:
+        if Plugin.SCHEDULED_TASK_CELERY_NAME in current_app.tasks:
+            return
+    except Exception:
+        pass
+    shared_task(name=Plugin.SCHEDULED_TASK_CELERY_NAME)(_vod2mlib_scheduled_rescan)
+
+
 try:
-    from celery import shared_task as _vod2mlib_shared_task
-
-    @_vod2mlib_shared_task(name=Plugin.SCHEDULED_TASK_CELERY_NAME)
-    def _vod2mlib_scheduled_rescan(action="rescan_all", settings=None):
-        """Celery entry point invoked by the periodic task registered via _apply_schedule.
-
-        On completion, bumps PeriodicTask.last_run_at so Show Status reflects
-        manual Test fire runs (which bypass beat) and updates beat-dispatched
-        runs at *completion* time rather than dispatch-start. Without this the
-        UI would show stale timestamps for Test fire clicks and silently mask
-        ticks that beat dispatched but the worker rejected/failed.
-        """
-        logger = _vod2mlib_schedule_logger()
-        result = Plugin().run(action, {}, {"logger": logger, "settings": settings or {}})
-        try:
-            from django.utils import timezone
-            from django_celery_beat.models import PeriodicTask
-            PeriodicTask.objects.filter(name=Plugin.SCHEDULE_TASK_NAME).update(
-                last_run_at=timezone.now(),
-            )
-        except Exception as e:
-            logger.warning("Failed to bump PeriodicTask.last_run_at: %s", e)
-        return result
+    _vod2mlib_register_scheduled_task()
 except Exception as _celery_register_err:
     # Celery may not be importable in some environments. Log to stderr so the
     # cause is visible if the user wonders why scheduled rescans never run.

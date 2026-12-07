@@ -250,7 +250,8 @@ Settings are grouped into sections that open and close. Setup, Movies, Series an
 | Only these providers | Leave empty for all. A new provider shows here after you run Catalogue snapshot. |
 | Only these categories | Leave empty for all. The list comes from Catalogue snapshot. |
 | Skip these categories | Titles with no category are never skipped. |
-| Only these languages | Only titles whose name starts with one of these languages, such as ES - Title. Leave empty for all. |
+| Only these languages | Only titles in these languages, read from the start of the title (ES - Title) or else from the category. Leave empty for all. |
+| Titles with no language | When Only these languages is set: what to do with titles whose language isn't in the title or category. |
 
 More in [Filters](#filters).
 
@@ -333,7 +334,7 @@ Under **Filters** you choose what gets generated. Each one is empty by default, 
 
 - **Only these providers** lists your M3U accounts that have movies or series, by name.
 - **Only these categories** and **Skip these categories** list your provider's category names, with how many titles each has. Titles with no category are never skipped.
-- **Only these languages** uses the language at the start of titles, such as `ES - Title`; see [language detection](#language-detection).
+- **Only these languages** uses the language at the start of a title, such as `ES - Title`, or else in its category, such as `ES | Drama`. **Titles with no language** decides what happens to titles that have neither; see [language detection](#language-detection).
 
 All of them work together. **Movies** and **Series** also have **Skip … older than**, by year: `2000` drops older movies but keeps titles with no year.
 
@@ -374,14 +375,14 @@ Nothing in the external folders is ever changed, and a path that overlaps the pl
 
 ### Language detection
 
-Many providers put the language at the start of a title: `EN - Title`, `(ES) Title`, `▪NL▪ Title`. The plugin can read that prefix and use it to:
+Many providers put the language at the start of a title: `EN - Title`, `EN: Title`, `(ES) Title`, `▪NL▪ Title`. The plugin can read that prefix and use it to:
 
 - write a `<language>` tag into the NFO, so Jellyfin fetches TMDB text in that language. It doesn't set the audio language; that only comes from the stream itself.
 - add `- [Spanish]` to file names (or `[Spanish]` to series folders), so two languages of the same title don't overwrite each other.
-- generate only the languages you list in **Only these languages**. Titles with no detected language are skipped once a filter is set.
+- generate only the languages you list in **Only these languages**. For this, a title without a language prefix gets the language from its category instead: a leading or trailing tag (`EN | Action`, `ESP: Documentales`, `Movies | EN`) or a language name (`ENGLISH MOVIES`, `LATINO`). Titles with no language in either are skipped, unless **Titles with no language** is set to **Keep them**.
 - sort movies and series into language subfolders such as `Movies/Spanish/`, with `Unknown Language/` for the rest.
 
-Detection reads the title only, never the category. If your provider marks language in the category, use **Only these categories** or **Skip these categories** instead.
+Providers differ, so run **Catalogue snapshot** first: it counts how many titles have each language, and whether it was found in the title or the category. If most show as "No language found", filter by category instead, or set **Titles with no language** to **Keep them**. The NFO tag, file-name suffix and language folders use the title only.
 
 <details>
 <summary>Which codes are recognised</summary>
@@ -390,6 +391,8 @@ All ISO 639-1 two-letter codes, common three-letter codes (`GER`/`DEU`, `FRE`/`F
 
 | Prefix | Read as | Why |
 |---|---|---|
+| `UK`, `GB`, `US`, `USA`, `AU`, `NZ` | English | Country tags. ISO `uk` is Ukrainian, but on IPTV lists `UK` means Britain; Ukrainian is `UA`. |
+| `ESP` | Spanish | Common provider tag for Spain. |
 | `SE` | Swedish | ISO `se` is Northern Sami, but providers use it for Sweden. |
 | `IR`, `GR`, `IL`, `AL`, `PH`, `QC`, `DK` | Persian, Greek, Hebrew, Albanian, Filipino, French, Danish | Country codes used as language tags. |
 | `NF` | not a language | Netflix, a source label. |

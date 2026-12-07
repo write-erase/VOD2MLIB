@@ -1,7 +1,7 @@
 {
   "manifest_version": 1,
   "name": "VOD to Media Library",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Turns your Dispatcharr VOD catalogue into .strm files and NFO metadata for Channels DVR, Emby, Jellyfin and Kodi, with a nightly rescan to keep it current.",
   "author": "write-erase",
   "license": "MIT",
@@ -735,7 +735,25 @@
         }
       ],
       "placeholder": "All languages",
-      "help_text": "Only titles whose name starts with one of these languages, such as ES - Title. Leave empty for all.",
+      "help_text": "Only titles in these languages, read from the start of the title (ES - Title) or else from the category. Leave empty for all.",
+      "section": "sec_filters"
+    },
+    {
+      "id": "language_untagged",
+      "label": "Titles with no language",
+      "type": "select",
+      "default": "skip",
+      "options": [
+        {
+          "value": "skip",
+          "label": "Skip them"
+        },
+        {
+          "value": "keep",
+          "label": "Keep them"
+        }
+      ],
+      "help_text": "When Only these languages is set: what to do with titles whose language isn't in the title or category.",
       "section": "sec_filters"
     },
     {
